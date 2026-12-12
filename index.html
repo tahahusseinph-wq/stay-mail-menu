@@ -116,6 +116,7 @@ footer img{height:110px;display:block;margin:0 auto 10px}
 .rc-top .en{font:500 11px Cinzel;letter-spacing:.2em;color:var(--mute)}
 .rc-b{padding:14px 24px 30px}
 .rc-b .ab{text-align:center;line-height:1.9;color:#5b4a3a;font-size:14.5px}
+.pr{display:block;margin-top:6px;font:700 15px "El Messiri",Tajawal,sans-serif;color:var(--gold)}
 .orn{display:flex;align-items:center;gap:10px;font:700 20px "Aref Ruqaa";color:var(--gold);margin:22px 0 10px}
 .orn::before,.orn::after{content:"";flex:1;height:1px;background:var(--gold2)}
 .ings{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
@@ -156,7 +157,7 @@ footer img{height:110px;display:block;margin:0 auto 10px}
 </div>
 <div class="scrim" id="scrim"></div><div id="sheet"></div>
 
-<script src="data-pub.js?v=20261212c"></script>
+<script src="data-pub.js?v=20261212d"></script>
 <script src="common.js"></script>
 <script src="brew.js"></script>
 <script>
@@ -172,13 +173,13 @@ let auto=setInterval(()=>go(cur+1),3200);
 $('#tabs').innerHTML=D.cats.map((c,i)=>`<button class="${i?'':'on'}" data-c="${i}">${c}</button>`).join('');
 const ar=n=>String(n).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);
 $('#menu').innerHTML=D.cats.map((c,i)=>`<div class="chap" id="c${i}"><div class="no">${ar('0'+(i+1))}</div><div><h3>${c}</h3><p>${byCat(c).length} مشروب</p><i class="tri"></i></div></div><div class="mag">${byCat(c).map(p=>`
- <div class="m" data-id="${p.id}"><div class="bx"><img loading="lazy" style="--k:${K(p.id)}" src="${p.img}" alt=""></div><h4>${esc(p.ar)}</h4><small>${esc(p.en)}</small></div>`).join('')}</div>`).join('');
+ <div class="m" data-id="${p.id}"><div class="bx"><img loading="lazy" style="--k:${K(p.id)}" src="${p.img}" alt=""></div><h4>${esc(p.ar)}</h4><small>${esc(p.en)}</small>${p.price!=null?`<b class="pr">${ar(p.price)} ${esc(D.cur||'')}</b>`:''}</div>`).join('')}</div>`).join('');
 $$('#tabs button').forEach(b=>b.onclick=()=>{$$('#tabs button').forEach(x=>x.classList.toggle('on',x===b));$('#c'+b.dataset.c).scrollIntoView({behavior:'smooth'})});
 reveal('.m');
 // highlight the category that is currently on screen while scrolling
 addEventListener('scroll',()=>{let k=0;$$('#menu .chap').forEach((c,i)=>{if(c.getBoundingClientRect().top<200)k=i});$$('#tabs button').forEach((b,i)=>b.classList.toggle('on',i===k))},{passive:true});
 const ICOL={'صودا':'#cfe8f2','فوارة':'#cfe8f2','تلج':'#dff2fb','نعنع':'#cfe8a2','سكر':'#efe3c8','حليب':'#f1ebe0','إسبريسو':'#3a2213','بن':'#5a3218','كريمة':'#fbf6ea','قشطة':'#fbf6ea','مي':'#cfe3ea','عسل':'#e3a52a','هيل':'#9db36a','قرفة':'#9b5a2c'};
-function ingColor(p,x){for(const st of p.anim)for(const a of st){if(a.c&&a.ing&&x.includes(a.ing))return a.c}for(const k in ICOL)if(x.includes(k))return ICOL[k];return '#c9a15f'}
+function ingColor(p,x){for(const st of (p.anim||[]))for(const a of st){if(a.c&&a.ing&&x.includes(a.ing))return a.c}for(const k in ICOL)if(x.includes(k))return ICOL[k];return '#c9a15f'}
 let ctl=null;
 function open(id){const p=find(id);ctl&&ctl.destroy();ctl=null;
  const brewable=!!(p.anim&&p.anim.length); // desserts have no brewing animation: show the photo only
@@ -186,7 +187,7 @@ function open(id){const p=find(id);ctl&&ctl.destroy();ctl=null;
  <div class="lab">${brewable?`<canvas id="cv" aria-label="عرض تحضير ${esc(p.ar)}"></canvas>`:`<img class="pimg" src="${p.img}" alt="${esc(p.ar)}">`}</div>
  ${brewable?`<div class="cap" id="cap"><small>عم نحضّرلك</small><span>${esc(p.ar)}</span></div>
  <div class="ctl"><button class="main" id="bPlay">❚❚ إيقاف</button><button id="bRe" aria-label="من الأول">⟲ من الأول</button></div>`:''}
- <h2>${esc(p.ar)}</h2><div class="en">${esc(p.en)}</div></div>
+ <h2>${esc(p.ar)}</h2><div class="en">${esc(p.en)}</div>${p.price!=null?`<div class="pr">${ar(p.price)} ${esc(D.cur||'')}</div>`:''}</div>
  <div class="rc-b">${p.about?`<p class="ab">${esc(p.about)}</p>`:''}${p.ing.length?`<div class="orn">المكونات</div><div class="ings">${p.ing.map(x=>`<span style="--c:${ingColor(p,x)}"><i></i>${esc(x)}</span>`).join('')}</div>`:''}</div>`;
  document.body.classList.add('show');$('#sheet').scrollTop=0;
  if(!brewable)return;
