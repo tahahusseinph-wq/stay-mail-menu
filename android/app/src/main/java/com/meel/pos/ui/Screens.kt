@@ -26,10 +26,13 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
@@ -74,8 +77,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val tabLabels = listOf("الكاشير", "المبيعات", "المنتجات", "الأسعار", "الإعدادات")
-private val tabIcons = listOf("🧾", "📊", "📦", "🏷", "⚙")
+private val tabLabels = listOf("الكاشير", "الداشبورد", "المنتجات", "الأسعار", "الإعدادات")
 private val lockedTabs = setOf(1, 2, 3, 4)
 private val errorColor = Color(0xFFB3261E)
 
@@ -109,7 +111,7 @@ fun AppRoot(vm: AppState = viewModel()) {
             when {
                 tab in lockedTabs && vm.isPinSet() && !vm.unlocked -> PinGate(vm)
                 tab == 0 -> CashierScreen(vm)
-                tab == 1 -> SalesScreen(vm)
+                tab == 1 -> DashboardScreen(vm)
                 tab == 2 -> ProductsScreen(vm)
                 tab == 3 -> PricesScreen(vm)
                 else -> SettingsScreen(vm)
@@ -147,7 +149,6 @@ private fun NavBar(selected: Int, onSelect: (Int) -> Unit) {
                     .padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(tabIcons[i], fontSize = 17.sp)
                 Text(
                     label,
                     fontFamily = Tajawal,
@@ -193,7 +194,7 @@ private fun PinGate(vm: AppState) {
 
 /** A raised card that holds a block of information. */
 @Composable
-private fun NeuCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun NeuCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier
             .fillMaxWidth()
@@ -251,7 +252,7 @@ fun CashierScreen(vm: AppState) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(staffNames) { name ->
-                    NeuChip("👤 $name", selected = vm.staff == name, onClick = { vm.chooseStaff(name) })
+                    NeuChip(name, selected = vm.staff == name, onClick = { vm.chooseStaff(name) })
                 }
             }
         }
@@ -448,86 +449,25 @@ fun CashierScreen(vm: AppState) {
     }
 }
 
-// ---------------------------------------------------------------- Sales
-
-@Composable
-fun SalesScreen(vm: AppState) {
-    val summary = vm.shiftSummary()
-    val currency = vm.menu?.currency.orEmpty()
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text("الوردية الحالية", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 26.sp, color = Gold)
-        NeuCard {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("عدد الفواتير")
-                Text("${summary.count}", fontWeight = FontWeight.Bold)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("المجموع", fontFamily = ElMessiri, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                Text(money(summary.total, currency), fontFamily = ElMessiri, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Gold)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("الخصومات")
-                Text(money(summary.discounts, currency))
-            }
-            HorizontalDivider(color = Gold2)
-            summary.byMethod.forEach { (method, total) ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(Reports.methods[method] ?: method)
-                    Text(money(total, currency))
-                }
-            }
-            if (summary.topItems.isNotEmpty()) {
-                HorizontalDivider(color = Gold2)
-                Text("الأكثر مبيعاً", fontFamily = ElMessiri, fontWeight = FontWeight.Bold)
-                summary.topItems.forEach { (name, qty) ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(name)
-                        Text("× $qty", fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-        NeuButton("إعادة طباعة آخر فاتورة", onClick = { vm.reprintLast() }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth())
-        NeuButton("إغلاق الوردية وطباعة التقرير", onClick = { vm.closeShift() }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth())
-        NeuButton("تصدير المبيعات (CSV)", onClick = { vm.exportSales() }, primary = false, modifier = Modifier.fillMaxWidth())
-        NeuButton("نسخة احتياطية للمنيو", onClick = { vm.exportMenuBackup() }, primary = false, modifier = Modifier.fillMaxWidth())
-
-        Text("آخر الفواتير", fontFamily = ElMessiri, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp))
-        vm.sales.takeLast(30).reversed().forEach { s: Sale ->
-            NeuCard {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("فاتورة ${s.id}", fontWeight = FontWeight.Bold)
-                    Text(money(s.total, s.currency), color = Gold, fontWeight = FontWeight.Bold)
-                }
-                Text(
-                    "${timeText(s.time)} • ${Reports.methods[s.method] ?: s.method}" +
-                        if (s.staff.isNotBlank()) " • ${s.staff}" else "",
-                    color = Mute, fontSize = 12.sp, fontFamily = Tajawal,
-                )
-            }
-        }
-        Box(Modifier.height(16.dp))
-    }
-}
-
 // ---------------------------------------------------------------- Products
 
 @Composable
 fun ProductsScreen(vm: AppState) {
     var mode by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            NeuChip("القائمة", selected = mode == 0, onClick = { mode = 0 })
-            NeuChip("إضافة منتج", selected = mode == 1, onClick = { mode = 1 })
+            item { NeuChip("القائمة", selected = mode == 0, onClick = { mode = 0 }) }
+            item { NeuChip("إضافة منتج", selected = mode == 1, onClick = { mode = 1 }) }
+            item { NeuChip("الأقسام", selected = mode == 2, onClick = { mode = 2 }) }
         }
-        if (mode == 0) ProductList(vm) else AddProductForm(vm)
+        when (mode) {
+            0 -> ProductList(vm)
+            1 -> AddProductForm(vm)
+            else -> CategoriesManager(vm)
+        }
     }
 }
 
@@ -535,8 +475,11 @@ fun ProductsScreen(vm: AppState) {
 private fun ProductList(vm: AppState) {
     val menu = vm.menu
     var query by rememberSaveable { mutableStateOf("") }
+    var selecting by rememberSaveable { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(setOf<String>()) }
     var editing by remember { mutableStateOf<MenuItem?>(null) }
     var deleting by remember { mutableStateOf<MenuItem?>(null) }
+    var moving by remember { mutableStateOf(false) }
 
     if (menu == null) {
         Text("ما انحمّل المنيو بعد", modifier = Modifier.padding(20.dp))
@@ -550,9 +493,27 @@ private fun ProductList(vm: AppState) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { NeuField(query, { query = it }, "بحث باسم الصنف") }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                NeuChip("تحديد لنقلها", selected = selecting, onClick = {
+                    selecting = !selecting
+                    selected = emptySet()
+                })
+                if (selecting && selected.isNotEmpty()) {
+                    NeuButton("نقل (${selected.size}) إلى قسم", onClick = { moving = true }, enabled = !vm.busy)
+                }
+            }
+        }
         items(list, key = { it.id }) { item ->
             NeuCard {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (selecting) {
+                        Checkbox(
+                            checked = item.id in selected,
+                            onCheckedChange = { c -> selected = if (c) selected + item.id else selected - item.id },
+                            colors = CheckboxDefaults.colors(checkedColor = Gold, uncheckedColor = Mute),
+                        )
+                    }
                     Box(
                         Modifier.size(64.dp).clip(ArchShape).background(Iv2),
                         contentAlignment = Alignment.Center,
@@ -585,18 +546,19 @@ private fun ProductList(vm: AppState) {
                         Text(if (item.avail) "متوفر" else "نفد", fontSize = 11.sp, fontFamily = Tajawal, color = Mute)
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    NeuButton("تعديل", onClick = { editing = item }, primary = false, modifier = Modifier.weight(1f))
-                    NeuButton("حذف", onClick = { deleting = item }, primary = false, modifier = Modifier.weight(1f))
+                if (!selecting) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        NeuButton("تعديل", onClick = { editing = item }, primary = false, modifier = Modifier.weight(1f))
+                        NeuButton("حذف", onClick = { deleting = item }, primary = false, modifier = Modifier.weight(1f))
+                    }
                 }
             }
         }
         item { Box(Modifier.height(16.dp)) }
     }
 
-    editing?.let { item ->
-        EditProductDialog(vm, item) { editing = null }
-    }
+    editing?.let { item -> EditProductDialog(vm, item) { editing = null } }
+
     deleting?.let { item ->
         AlertDialog(
             onDismissRequest = { deleting = null },
@@ -608,6 +570,116 @@ private fun ProductList(vm: AppState) {
                     vm.deleteProduct(item.id)
                     deleting = null
                 })
+            },
+            dismissButton = { NeuButton("إلغاء", onClick = { deleting = null }, primary = false) },
+        )
+    }
+
+    if (moving) {
+        AlertDialog(
+            onDismissRequest = { moving = false },
+            containerColor = Iv,
+            title = { Text("نقل المنتجات إلى قسم", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Gold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    menu.cats.forEach { c ->
+                        NeuButton(c, onClick = {
+                            vm.moveProducts(selected, c)
+                            selected = emptySet()
+                            selecting = false
+                            moving = false
+                        }, primary = false, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            },
+            confirmButton = { NeuButton("إلغاء", onClick = { moving = false }, primary = false) },
+        )
+    }
+}
+
+@Composable
+private fun CategoriesManager(vm: AppState) {
+    val menu = vm.menu
+    val cats = menu?.cats.orEmpty()
+    val items = menu?.items.orEmpty()
+    var newName by rememberSaveable { mutableStateOf("") }
+    var renaming by remember { mutableStateOf<String?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var deleting by remember { mutableStateOf<String?>(null) }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                NeuField(newName, { newName = it }, "اسم قسم جديد")
+                NeuButton(
+                    "إضافة القسم",
+                    onClick = {
+                        vm.addCategory(newName)
+                        newName = ""
+                    },
+                    enabled = !vm.busy && newName.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        itemsIndexed(cats, key = { _, c -> c }) { index, c ->
+            val count = items.count { it.cat == c }
+            NeuCard {
+                Text(c, fontFamily = ElMessiri, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text("$count منتج", color = Mute, fontFamily = Tajawal, fontSize = 13.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NeuButton("أعلى", onClick = { vm.moveCategory(c, -1) }, enabled = index > 0 && !vm.busy, primary = false, modifier = Modifier.weight(1f))
+                    NeuButton("أسفل", onClick = { vm.moveCategory(c, 1) }, enabled = index < cats.lastIndex && !vm.busy, primary = false, modifier = Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NeuButton("تعديل الاسم", onClick = {
+                        renaming = c
+                        renameText = c
+                    }, primary = false, modifier = Modifier.weight(1f))
+                    NeuButton("حذف", onClick = { deleting = c }, primary = false, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+        item { Box(Modifier.height(16.dp)) }
+    }
+
+    renaming?.let { old ->
+        AlertDialog(
+            onDismissRequest = { renaming = null },
+            containerColor = Iv,
+            title = { Text("تعديل اسم القسم", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Gold) },
+            text = { NeuField(renameText, { renameText = it }, "الاسم الجديد") },
+            confirmButton = {
+                NeuButton("حفظ", onClick = {
+                    vm.renameCategory(old, renameText)
+                    renaming = null
+                })
+            },
+            dismissButton = { NeuButton("إلغاء", onClick = { renaming = null }, primary = false) },
+        )
+    }
+
+    deleting?.let { c ->
+        val count = items.count { it.cat == c }
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            containerColor = Iv,
+            title = { Text("حذف القسم؟", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Gold) },
+            text = {
+                Text(
+                    if (count > 0) "«$c» فيه $count منتج. انقلهم لقسم ثاني قبل الحذف." else "راح يُحذف القسم «$c».",
+                    fontFamily = Tajawal,
+                )
+            },
+            confirmButton = {
+                NeuButton("حذف", onClick = {
+                    vm.deleteCategory(c)
+                    deleting = null
+                }, enabled = count == 0)
             },
             dismissButton = { NeuButton("إلغاء", onClick = { deleting = null }, primary = false) },
         )

@@ -313,6 +313,84 @@ class AppState(app: Application) : AndroidViewModel(app) {
         publishNow("تم حفظ الأسعار ونشرها على الموقع")
     }
 
+    // ---------- Categories ----------
+
+    private fun categoriesOp(list: List<String>): JSONObject =
+        JSONObject().put("t", "cats").put("v", JSONArray(list))
+
+    fun addCategory(name: String) = launchTask {
+        val m = menu ?: throw IllegalStateException("المنيو ما انحمّل")
+        val n = name.trim()
+        if (n.isEmpty()) {
+            notice = "اكتب اسم القسم"
+            return@launchTask
+        }
+        if (n in m.cats) {
+            notice = "القسم موجود"
+            return@launchTask
+        }
+        enqueue(categoriesOp(m.cats + n))
+        publishNow("تمت إضافة القسم")
+    }
+
+    fun renameCategory(old: String, new: String) = launchTask {
+        val m = menu ?: throw IllegalStateException("المنيو ما انحمّل")
+        val n = new.trim()
+        if (n.isEmpty()) {
+            notice = "اكتب اسم القسم"
+            return@launchTask
+        }
+        if (n != old && n in m.cats) {
+            notice = "فيه قسم بنفس الاسم"
+            return@launchTask
+        }
+        enqueue(categoriesOp(m.cats.map { if (it == old) n else it }))
+        for (item in m.items.filter { it.cat == old }) {
+            enqueue(update(item.id, JSONObject().put("cat", n)))
+        }
+        publishNow("تم تعديل اسم القسم")
+    }
+
+    fun moveCategory(name: String, delta: Int) = launchTask {
+        val m = menu ?: throw IllegalStateException("المنيو ما انحمّل")
+        val list = m.cats.toMutableList()
+        val from = list.indexOf(name)
+        val to = from + delta
+        if (from < 0 || to !in list.indices) return@launchTask
+        list[from] = list[to].also { list[to] = list[from] }
+        enqueue(categoriesOp(list))
+        publishNow("تم تغيير ترتيب الأقسام")
+    }
+
+    fun deleteCategory(name: String) = launchTask {
+        val m = menu ?: throw IllegalStateException("المنيو ما انحمّل")
+        if (m.items.any { it.cat == name }) {
+            notice = "انقل المنتجات من هذا القسم قبل الحذف"
+            return@launchTask
+        }
+        enqueue(categoriesOp(m.cats - name))
+        publishNow("تم حذف القسم")
+    }
+
+    fun moveProducts(ids: Set<String>, category: String) = launchTask {
+        val m = menu ?: throw IllegalStateException("المنيو ما انحمّل")
+        var moved = 0
+        for (id in ids) {
+            val item = m.find(id) ?: continue
+            if (item.cat != category) {
+                enqueue(update(id, JSONObject().put("cat", category)))
+                moved++
+            }
+        }
+        if (moved == 0) {
+            notice = "المنتجات موجودة في هذا القسم"
+            return@launchTask
+        }
+        publishNow("تم نقل $moved منتج إلى $category")
+    }
+
+    fun categoryOf(itemId: String): String = menu?.find(itemId)?.cat ?: "أخرى"
+
     // ---------- Cart and checkout ----------
 
     fun addToCart(id: String) {

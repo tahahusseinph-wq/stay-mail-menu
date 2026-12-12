@@ -197,6 +197,10 @@ object MenuOps {
                 }
                 "delete" -> menu.removeItem(op.getString("id"))
                 "cur" -> menu.currency = op.getString("v")
+                "cats" -> {
+                    val arr = op.getJSONArray("v")
+                    menu.cats = (0 until arr.length()).map { arr.getString(it) }
+                }
             }
         }
     }

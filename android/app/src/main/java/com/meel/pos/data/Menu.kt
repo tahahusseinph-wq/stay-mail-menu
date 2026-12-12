@@ -1,5 +1,6 @@
 package com.meel.pos.data
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -38,14 +39,22 @@ class MenuItem(val raw: JSONObject) {
 /** The whole data-pub.js file: `window.MEEL = {cats, items, cur}`. */
 class MenuFile(private val root: JSONObject) {
     val items: MutableList<MenuItem>
-    val cats: List<String>
+    private var catList: List<String>
 
     init {
         val arr = root.getJSONArray("items")
         items = (0 until arr.length()).map { MenuItem(arr.getJSONObject(it)) }.toMutableList()
         val c = root.getJSONArray("cats")
-        cats = (0 until c.length()).map { c.getString(it) }
+        catList = (0 until c.length()).map { c.getString(it) }
     }
+
+    /** Category names in the order shown on the site. Setting it also updates the file. */
+    var cats: List<String>
+        get() = catList
+        set(value) {
+            catList = value.toList()
+            root.put("cats", JSONArray(catList))
+        }
 
     var currency: String
         get() = root.optString("cur", "")
