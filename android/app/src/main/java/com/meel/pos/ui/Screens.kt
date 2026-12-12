@@ -11,12 +11,14 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -27,11 +29,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
@@ -48,6 +51,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -62,10 +66,18 @@ import coil.compose.AsyncImage
 import com.meel.pos.AppState
 import com.meel.pos.data.Keys
 import com.meel.pos.data.MenuItem
+import com.meel.pos.data.Reports
+import com.meel.pos.data.Sale
 import com.meel.pos.print.Receipt
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-private val tabLabels = listOf("الكاشير", "المنتجات", "الأسعار", "الإعدادات")
-private val tabIcons = listOf("🧾", "➕", "🏷", "⚙")
+private val tabLabels = listOf("الكاشير", "المبيعات", "المنتجات", "الأسعار", "الإعدادات")
+private val tabIcons = listOf("🧾", "📊", "📦", "🏷", "⚙")
+private val lockedTabs = setOf(1, 2, 3, 4)
+private val errorColor = Color(0xFFB3261E)
 
 @Composable
 fun AppRoot(vm: AppState = viewModel()) {
@@ -80,7 +92,7 @@ fun AppRoot(vm: AppState = viewModel()) {
         }
     }
 
-    androidx.compose.material3.Scaffold(
+    Scaffold(
         containerColor = Iv,
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = { NavBar(selected = tab, onSelect = { tab = it }) },
@@ -94,10 +106,12 @@ fun AppRoot(vm: AppState = viewModel()) {
                     trackColor = Iv2,
                 )
             }
-            when (tab) {
-                0 -> CashierScreen(vm)
-                1 -> ProductsScreen(vm)
-                2 -> PricesScreen(vm)
+            when {
+                tab in lockedTabs && vm.isPinSet() && !vm.unlocked -> PinGate(vm)
+                tab == 0 -> CashierScreen(vm)
+                tab == 1 -> SalesScreen(vm)
+                tab == 2 -> ProductsScreen(vm)
+                tab == 3 -> PricesScreen(vm)
                 else -> SettingsScreen(vm)
             }
         }
@@ -117,10 +131,10 @@ private fun NavBar(selected: Int, onSelect: (Int) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = 10.dp, vertical = 10.dp)
             .neu(radius = 26.dp, depth = 8.dp)
-            .padding(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .padding(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         tabLabels.forEachIndexed { i, label ->
             val on = selected == i
@@ -133,26 +147,74 @@ private fun NavBar(selected: Int, onSelect: (Int) -> Unit) {
                     .padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(tabIcons[i], fontSize = 18.sp)
+                Text(tabIcons[i], fontSize = 17.sp)
                 Text(
                     label,
                     fontFamily = Tajawal,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     color = if (on) Gold else Mute,
+                    maxLines = 1,
                 )
             }
         }
     }
 }
 
+@Composable
+private fun PinGate(vm: AppState) {
+    var pin by remember { mutableStateOf("") }
+    var wrong by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxSize().padding(28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text("رمز الإدارة", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 30.sp, color = Gold)
+        Text("أدخل الرمز لفتح هذه الشاشة", color = Mute, fontFamily = Tajawal, modifier = Modifier.padding(bottom = 16.dp))
+        NeuField(
+            value = pin,
+            onValueChange = {
+                pin = it.filter { c -> c.isDigit() }.take(8)
+                wrong = false
+            },
+            label = "الرمز",
+            keyboard = KeyboardType.NumberPassword,
+            visual = PasswordVisualTransformation(),
+        )
+        if (wrong) Text("الرمز غلط", color = errorColor, modifier = Modifier.padding(top = 8.dp))
+        NeuButton(
+            "دخول",
+            onClick = { if (!vm.unlock(pin)) wrong = true },
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+        )
+    }
+}
+
+/** A raised card that holds a block of information. */
+@Composable
+private fun NeuCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .neu(radius = 18.dp, depth = 6.dp)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        content = content,
+    )
+}
+
 private fun money(value: Double?, currency: String): String =
     if (value == null) "بدون سعر" else Receipt.formatMoney(value, currency)
 
-private fun imageUrl(vm: AppState, item: MenuItem): String {
+private fun imageModel(vm: AppState, item: MenuItem): Any {
+    item.localImage?.let { return File(it) }
     val base = vm.prefs.get(Keys.SITE).trimEnd('/')
     return "$base/${item.img}"
 }
+
+private fun timeText(ms: Long): String =
+    SimpleDateFormat("HH:mm", Locale.US).format(Date(ms))
 
 // ---------------------------------------------------------------- Cashier
 
@@ -162,6 +224,8 @@ fun CashierScreen(vm: AppState) {
     val menu = vm.menu
     var selectedCat by rememberSaveable { mutableStateOf<String?>(null) }
     var showCart by remember { mutableStateOf(false) }
+    var noteItemId by remember { mutableStateOf<String?>(null) }
+    var noteText by remember { mutableStateOf("") }
 
     if (menu == null) {
         Column(
@@ -178,8 +242,19 @@ fun CashierScreen(vm: AppState) {
 
     val visible = if (selectedCat == null) menu.items else menu.items.filter { it.cat == selectedCat }
     val count = vm.cart.values.sum()
+    val staffNames = vm.staffList()
 
     Column(Modifier.fillMaxSize()) {
+        if (staffNames.isNotEmpty()) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(staffNames) { name ->
+                    NeuChip("👤 $name", selected = vm.staff == name, onClick = { vm.chooseStaff(name) })
+                }
+            }
+        }
         LazyRow(
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -202,6 +277,7 @@ fun CashierScreen(vm: AppState) {
                 val interaction = remember { MutableInteractionSource() }
                 Column(
                     Modifier
+                        .alpha(if (item.avail) 1f else 0.5f)
                         .neu(radius = 22.dp, depth = 7.dp)
                         .clip(RoundedCornerShape(22.dp))
                         .clickable(interactionSource = interaction, indication = null) { vm.addToCart(item.id) }
@@ -209,15 +285,11 @@ fun CashierScreen(vm: AppState) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(120.dp)
-                            .clip(ArchShape)
-                            .background(Iv2),
+                        Modifier.fillMaxWidth().height(120.dp).clip(ArchShape).background(Iv2),
                         contentAlignment = Alignment.Center,
                     ) {
                         AsyncImage(
-                            model = imageUrl(vm, item),
+                            model = imageModel(vm, item),
                             contentDescription = item.ar,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize().padding(6.dp),
@@ -232,14 +304,12 @@ fun CashierScreen(vm: AppState) {
                         modifier = Modifier.padding(top = 8.dp),
                     )
                     Text(
-                        money(item.price, menu.currency),
+                        if (item.avail) money(item.price, menu.currency) else "نفد",
                         fontFamily = Tajawal,
                         fontWeight = FontWeight.Bold,
-                        color = Gold,
+                        color = if (item.avail) Gold else errorColor,
                     )
-                    if (qty > 0) {
-                        Text("في السلة: $qty", color = Wood, fontSize = 12.sp, fontFamily = Tajawal)
-                    }
+                    if (qty > 0) Text("في السلة: $qty", color = Wood, fontSize = 12.sp, fontFamily = Tajawal)
                 }
             }
         }
@@ -264,33 +334,84 @@ fun CashierScreen(vm: AppState) {
     }
 
     if (showCart) {
-        ModalBottomSheet(
-            onDismissRequest = { showCart = false },
-            containerColor = Iv,
-        ) {
+        ModalBottomSheet(onDismissRequest = { showCart = false }, containerColor = Iv) {
             Column(
-                Modifier.fillMaxWidth().padding(20.dp),
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("الفاتورة", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 30.sp, color = Gold)
                 val lines = vm.cartLines()
                 if (lines.isEmpty()) Text("السلة فاضية", color = Mute)
                 lines.forEach { (item, qty) ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.weight(1f)) {
-                            Text(item.ar, fontFamily = ElMessiri, fontWeight = FontWeight.Bold)
-                            Text(money(item.price, menu.currency), color = Mute, fontFamily = Tajawal)
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(item.ar, fontFamily = ElMessiri, fontWeight = FontWeight.Bold)
+                                Text(money(item.price, menu.currency), color = Mute, fontFamily = Tajawal)
+                            }
+                            NeuButton("−", onClick = { vm.changeQty(item.id, -1) }, primary = false, modifier = Modifier.width(52.dp))
+                            Text("$qty", modifier = Modifier.padding(horizontal = 12.dp), fontWeight = FontWeight.Bold)
+                            NeuButton("+", onClick = { vm.changeQty(item.id, 1) }, primary = false, modifier = Modifier.width(52.dp))
                         }
-                        NeuButton("−", onClick = { vm.changeQty(item.id, -1) }, primary = false, modifier = Modifier.width(52.dp))
-                        Text("$qty", modifier = Modifier.padding(horizontal = 12.dp), fontWeight = FontWeight.Bold)
-                        NeuButton("+", onClick = { vm.changeQty(item.id, 1) }, primary = false, modifier = Modifier.width(52.dp))
+                        val note = vm.notes[item.id].orEmpty()
+                        NeuButton(
+                            if (note.isBlank()) "＋ ملاحظة" else "ملاحظة: $note",
+                            onClick = {
+                                noteItemId = item.id
+                                noteText = note
+                            },
+                            primary = false,
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        )
                     }
                 }
+
                 HorizontalDivider(color = Gold2)
+
+                NeuField(vm.discountText, { vm.discountText = it }, "الخصم", keyboard = KeyboardType.Decimal)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    NeuChip("مبلغ", selected = !vm.discountPercent, onClick = { vm.discountPercent = false })
+                    NeuChip("نسبة %", selected = vm.discountPercent, onClick = { vm.discountPercent = true })
+                }
+
+                Text("طريقة الدفع", fontFamily = Tajawal, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    NeuChip("نقدي", selected = vm.method == "cash", onClick = { vm.method = "cash" })
+                    NeuChip("بطاقة", selected = vm.method == "card", onClick = { vm.method = "card" })
+                    NeuChip("تحويل", selected = vm.method == "transfer", onClick = { vm.method = "transfer" })
+                }
+
+                val total = vm.cartTotal()
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("المجموع", fontFamily = ElMessiri, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text(money(vm.cartTotal(), menu.currency), fontFamily = ElMessiri, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text(money(total, menu.currency), fontFamily = ElMessiri, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 }
+
+                if (vm.method == "cash") {
+                    NeuField(vm.receivedText, { vm.receivedText = it }, "المبلغ المستلم", keyboard = KeyboardType.Decimal)
+                    val received = vm.receivedText.trim().replace(',', '.').toDoubleOrNull()
+                    if (received != null && received >= total && total > 0) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("الباقي", fontFamily = ElMessiri, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Wood)
+                            Text(money(received - total, menu.currency), fontFamily = ElMessiri, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Wood)
+                        }
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(
+                        checked = vm.withBarista,
+                        onCheckedChange = { vm.withBarista = it },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Wood,
+                            checkedTrackColor = Gold2,
+                            uncheckedThumbColor = Mute,
+                            uncheckedTrackColor = Iv2,
+                        ),
+                    )
+                    Text("طباعة تذكرة البار أيضاً", modifier = Modifier.padding(start = 10.dp), fontFamily = Tajawal, fontWeight = FontWeight.Bold)
+                }
+
                 NeuButton(
                     "طباعة الفاتورة وإتمام البيع",
                     onClick = {
@@ -300,20 +421,251 @@ fun CashierScreen(vm: AppState) {
                     enabled = lines.isNotEmpty() && !vm.busy,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                NeuButton("تفريغ السلة", onClick = { vm.cart.clear() }, primary = false, modifier = Modifier.fillMaxWidth())
-                Spacer16()
+                NeuButton("تفريغ السلة", onClick = { vm.clearCart() }, primary = false, modifier = Modifier.fillMaxWidth())
+                Box(Modifier.height(16.dp))
             }
         }
     }
+
+    noteItemId?.let { id ->
+        AlertDialog(
+            onDismissRequest = { noteItemId = null },
+            containerColor = Iv,
+            title = { Text("ملاحظة على الصنف", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Gold) },
+            text = {
+                NeuField(noteText, { noteText = it }, "مثال: بدون سكر، ثلج زيادة")
+            },
+            confirmButton = {
+                NeuButton("حفظ", onClick = {
+                    vm.notes[id] = noteText.trim()
+                    noteItemId = null
+                })
+            },
+            dismissButton = {
+                NeuButton("إلغاء", onClick = { noteItemId = null }, primary = false)
+            },
+        )
+    }
 }
 
+// ---------------------------------------------------------------- Sales
+
 @Composable
-private fun Spacer16() = Box(Modifier.height(16.dp))
+fun SalesScreen(vm: AppState) {
+    val summary = vm.shiftSummary()
+    val currency = vm.menu?.currency.orEmpty()
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("الوردية الحالية", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 26.sp, color = Gold)
+        NeuCard {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("عدد الفواتير")
+                Text("${summary.count}", fontWeight = FontWeight.Bold)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("المجموع", fontFamily = ElMessiri, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                Text(money(summary.total, currency), fontFamily = ElMessiri, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Gold)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("الخصومات")
+                Text(money(summary.discounts, currency))
+            }
+            HorizontalDivider(color = Gold2)
+            summary.byMethod.forEach { (method, total) ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(Reports.methods[method] ?: method)
+                    Text(money(total, currency))
+                }
+            }
+            if (summary.topItems.isNotEmpty()) {
+                HorizontalDivider(color = Gold2)
+                Text("الأكثر مبيعاً", fontFamily = ElMessiri, fontWeight = FontWeight.Bold)
+                summary.topItems.forEach { (name, qty) ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(name)
+                        Text("× $qty", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        NeuButton("إعادة طباعة آخر فاتورة", onClick = { vm.reprintLast() }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth())
+        NeuButton("إغلاق الوردية وطباعة التقرير", onClick = { vm.closeShift() }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth())
+        NeuButton("تصدير المبيعات (CSV)", onClick = { vm.exportSales() }, primary = false, modifier = Modifier.fillMaxWidth())
+        NeuButton("نسخة احتياطية للمنيو", onClick = { vm.exportMenuBackup() }, primary = false, modifier = Modifier.fillMaxWidth())
+
+        Text("آخر الفواتير", fontFamily = ElMessiri, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(top = 8.dp))
+        vm.sales.takeLast(30).reversed().forEach { s: Sale ->
+            NeuCard {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("فاتورة ${s.id}", fontWeight = FontWeight.Bold)
+                    Text(money(s.total, s.currency), color = Gold, fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    "${timeText(s.time)} • ${Reports.methods[s.method] ?: s.method}" +
+                        if (s.staff.isNotBlank()) " • ${s.staff}" else "",
+                    color = Mute, fontSize = 12.sp, fontFamily = Tajawal,
+                )
+            }
+        }
+        Box(Modifier.height(16.dp))
+    }
+}
 
 // ---------------------------------------------------------------- Products
 
 @Composable
 fun ProductsScreen(vm: AppState) {
+    var mode by rememberSaveable { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.padding(horizontal = 18.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            NeuChip("القائمة", selected = mode == 0, onClick = { mode = 0 })
+            NeuChip("إضافة منتج", selected = mode == 1, onClick = { mode = 1 })
+        }
+        if (mode == 0) ProductList(vm) else AddProductForm(vm)
+    }
+}
+
+@Composable
+private fun ProductList(vm: AppState) {
+    val menu = vm.menu
+    var query by rememberSaveable { mutableStateOf("") }
+    var editing by remember { mutableStateOf<MenuItem?>(null) }
+    var deleting by remember { mutableStateOf<MenuItem?>(null) }
+
+    if (menu == null) {
+        Text("ما انحمّل المنيو بعد", modifier = Modifier.padding(20.dp))
+        return
+    }
+    val list = menu.items.filter { query.isBlank() || it.ar.contains(query, true) || it.en.contains(query, true) }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { NeuField(query, { query = it }, "بحث باسم الصنف") }
+        items(list, key = { it.id }) { item ->
+            NeuCard {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(
+                        Modifier.size(64.dp).clip(ArchShape).background(Iv2),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AsyncImage(
+                            model = imageModel(vm, item),
+                            contentDescription = item.ar,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize().padding(4.dp),
+                        )
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(item.ar, fontFamily = ElMessiri, fontWeight = FontWeight.Bold)
+                        Text(
+                            "${money(item.price, menu.currency)} • ${item.cat}",
+                            color = Mute, fontSize = 12.sp, fontFamily = Tajawal,
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Switch(
+                            checked = item.avail,
+                            onCheckedChange = { vm.setAvailable(item.id, it) },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Wood,
+                                checkedTrackColor = Gold2,
+                                uncheckedThumbColor = errorColor,
+                                uncheckedTrackColor = Iv2,
+                            ),
+                        )
+                        Text(if (item.avail) "متوفر" else "نفد", fontSize = 11.sp, fontFamily = Tajawal, color = Mute)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    NeuButton("تعديل", onClick = { editing = item }, primary = false, modifier = Modifier.weight(1f))
+                    NeuButton("حذف", onClick = { deleting = item }, primary = false, modifier = Modifier.weight(1f))
+                }
+            }
+        }
+        item { Box(Modifier.height(16.dp)) }
+    }
+
+    editing?.let { item ->
+        EditProductDialog(vm, item) { editing = null }
+    }
+    deleting?.let { item ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            containerColor = Iv,
+            title = { Text("حذف المنتج؟", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Gold) },
+            text = { Text("راح يُحذف «${item.ar}» من الموقع.", fontFamily = Tajawal) },
+            confirmButton = {
+                NeuButton("حذف", onClick = {
+                    vm.deleteProduct(item.id)
+                    deleting = null
+                })
+            },
+            dismissButton = { NeuButton("إلغاء", onClick = { deleting = null }, primary = false) },
+        )
+    }
+}
+
+@Composable
+private fun EditProductDialog(vm: AppState, item: MenuItem, onDismiss: () -> Unit) {
+    val cats = vm.menu?.cats.orEmpty()
+    var ar by remember { mutableStateOf(item.ar) }
+    var en by remember { mutableStateOf(item.en) }
+    var cat by remember { mutableStateOf(item.cat) }
+    var price by remember { mutableStateOf(item.price?.let { Receipt.formatMoney(it, "") } ?: "") }
+    var hot by remember { mutableStateOf(item.hot) }
+    var ingredients by remember { mutableStateOf(item.raw.optJSONArray("ing")?.let { arr -> (0 until arr.length()).joinToString(", ") { arr.getString(it) } } ?: "") }
+    var about by remember { mutableStateOf(item.raw.optString("about")) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Iv,
+        title = { Text("تعديل المنتج", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 26.sp, color = Gold) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                NeuField(ar, { ar = it }, "الاسم بالعربي")
+                NeuField(en, { en = it }, "الاسم بالإنجليزي")
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    cats.forEach { c -> NeuChip(c, selected = cat == c, onClick = { cat = c }) }
+                }
+                NeuField(price, { price = it }, "السعر", keyboard = KeyboardType.Decimal)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(checked = hot, onCheckedChange = { hot = it })
+                    Text("مشروب ساخن", modifier = Modifier.padding(start = 10.dp), fontFamily = Tajawal)
+                }
+                NeuField(ingredients, { ingredients = it }, "المكونات (بفاصلة)", singleLine = false, minLines = 2)
+                NeuField(about, { about = it }, "الوصف", singleLine = false, minLines = 2)
+            }
+        },
+        confirmButton = {
+            NeuButton("حفظ", onClick = {
+                vm.updateProduct(
+                    id = item.id,
+                    ar = ar.trim(),
+                    en = en.trim(),
+                    cat = cat,
+                    price = price.trim().replace(',', '.').toDoubleOrNull(),
+                    hot = hot,
+                    about = about.trim(),
+                    ingredients = ingredients.split(',').map { it.trim() }.filter { it.isNotEmpty() },
+                )
+                onDismiss()
+            })
+        },
+        dismissButton = { NeuButton("إلغاء", onClick = onDismiss, primary = false) },
+    )
+}
+
+@Composable
+private fun AddProductForm(vm: AppState) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.loadPhoto(uri)
     }
@@ -332,10 +684,7 @@ fun ProductsScreen(vm: AppState) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("صورة المنتج", fontFamily = ElMessiri, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-        Text(
-            "اختر الصورة، والتطبيق يقصّ الخلفية تلقائياً.",
-            color = Mute, fontFamily = Tajawal, fontSize = 14.sp,
-        )
+        Text("اختر الصورة، والتطبيق يقصّ الخلفية تلقائياً.", color = Mute, fontFamily = Tajawal, fontSize = 14.sp)
 
         NeuButton(
             "اختيار صورة",
@@ -347,11 +696,7 @@ fun ProductsScreen(vm: AppState) {
 
         vm.cutPreview?.let { bmp ->
             Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(220.dp)
-                    .neu(radius = 24.dp, depth = 6.dp, pressed = true, fill = Iv2)
-                    .padding(14.dp),
+                Modifier.fillMaxWidth().height(220.dp).neu(radius = 24.dp, depth = 6.dp, pressed = true, fill = Iv2).padding(14.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
@@ -392,7 +737,7 @@ fun ProductsScreen(vm: AppState) {
         NeuButton(
             "نشر على الموقع",
             onClick = {
-                vm.publishProduct(
+                vm.addProduct(
                     ar = ar.trim(),
                     en = en.trim(),
                     cat = cat,
@@ -407,7 +752,7 @@ fun ProductsScreen(vm: AppState) {
             enabled = !vm.busy && vm.cutPreview != null && ar.isNotBlank() && cat.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
         )
-        Spacer16()
+        Box(Modifier.height(16.dp))
     }
 }
 
@@ -438,9 +783,7 @@ fun PricesScreen(vm: AppState) {
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            NeuField(currency, { currency = it }, "رمز العملة (مثال: د.أ أو ₪)")
-        }
+        item { NeuField(currency, { currency = it }, "رمز العملة (مثال: د.أ أو ₪)") }
         groups.forEach { (cat, list) ->
             if (list.isNotEmpty()) {
                 item(key = "h-$cat") {
@@ -455,17 +798,12 @@ fun PricesScreen(vm: AppState) {
                 }
                 items(list, key = { it.id }) { item ->
                     Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .neu(radius = 16.dp, depth = 5.dp)
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        Modifier.fillMaxWidth().neu(radius = 16.dp, depth = 5.dp).padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(item.ar, fontFamily = ElMessiri, fontWeight = FontWeight.Bold)
-                            if (item.en.isNotBlank()) {
-                                Text(item.en, color = Mute, fontSize = 12.sp, fontFamily = Tajawal)
-                            }
+                            if (item.en.isNotBlank()) Text(item.en, color = Mute, fontSize = 12.sp, fontFamily = Tajawal)
                         }
                         Box(Modifier.width(120.dp)) {
                             NeuField(
@@ -504,6 +842,8 @@ fun SettingsScreen(vm: AppState) {
     var shop by rememberSaveable { mutableStateOf(p.get(Keys.SHOP)) }
     var printer by rememberSaveable { mutableStateOf(p.get(Keys.PRINTER)) }
     var paper by rememberSaveable { mutableStateOf(p.get(Keys.PAPER)) }
+    var staffText by rememberSaveable { mutableStateOf(p.get(Keys.STAFF)) }
+    var pin by rememberSaveable { mutableStateOf(p.get(Keys.PIN)) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
@@ -516,8 +856,9 @@ fun SettingsScreen(vm: AppState) {
         NeuField(token, { token = it }, "توكن GitHub (Contents: Read & Write)", visual = PasswordVisualTransformation())
         NeuField(site, { site = it }, "رابط الموقع")
 
-        Text("الفاتورة", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Gold, modifier = Modifier.padding(top = 8.dp))
+        Text("الفاتورة والموظفون", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Gold, modifier = Modifier.padding(top = 8.dp))
         NeuField(shop, { shop = it }, "اسم المحل على الفاتورة")
+        NeuField(staffText, { staffText = it }, "أسماء الموظفين (بفاصلة)")
         Text("عرض ورق الطابعة", fontFamily = Tajawal, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             NeuChip("80 مم", selected = paper == "80", onClick = { paper = "80" })
@@ -533,11 +874,19 @@ fun SettingsScreen(vm: AppState) {
         vm.foundPrinters.forEach { ip ->
             NeuButton("طابعة على $ip", onClick = { printer = ip }, primary = false, modifier = Modifier.fillMaxWidth())
         }
+        NeuButton("طباعة رمز QR للمنيو", onClick = { vm.printQr() }, enabled = !vm.busy && printer.isNotBlank(), primary = false, modifier = Modifier.fillMaxWidth())
+
+        Text("الأمان والمزامنة", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Gold, modifier = Modifier.padding(top = 8.dp))
+        NeuField(pin, { pin = it.filter { c -> c.isDigit() }.take(8) }, "رمز الإدارة PIN (اتركه فاضي بدون قفل)", keyboard = KeyboardType.NumberPassword, visual = PasswordVisualTransformation())
+        Text(
+            if (vm.pendingCount == 0) "كل التغييرات منشورة" else "تغييرات تنتظر النشر: ${vm.pendingCount}",
+            fontFamily = Tajawal, fontWeight = FontWeight.Bold, color = if (vm.pendingCount == 0) Wood else errorColor,
+        )
+        NeuButton("مزامنة الآن", onClick = { vm.syncNowClicked() }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth())
 
         NeuButton(
             "حفظ الإعدادات",
             onClick = {
-                vm.prefs.set(Keys.PRINTER, printer.trim())
                 vm.saveSettings(
                     mapOf(
                         Keys.OWNER to owner,
@@ -547,12 +896,15 @@ fun SettingsScreen(vm: AppState) {
                         Keys.SITE to site,
                         Keys.SHOP to shop,
                         Keys.PAPER to paper,
+                        Keys.PRINTER to printer,
+                        Keys.STAFF to staffText,
+                        Keys.PIN to pin,
                     ),
                 )
             },
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
         )
         NeuButton("تحديث المنيو من الموقع", onClick = { vm.reload() }, primary = false, modifier = Modifier.fillMaxWidth())
-        Spacer16()
+        Box(Modifier.height(16.dp))
     }
 }

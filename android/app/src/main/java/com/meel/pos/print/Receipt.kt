@@ -3,105 +3,111 @@ package com.meel.pos.print
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import com.meel.pos.data.Reports
+import com.meel.pos.data.Sale
+import com.meel.pos.data.Summary
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
-data class ReceiptLine(val name: String, val qty: Int, val lineTotal: Double)
-
 /**
- * Draws the receipt as an image and converts it to ESC/POS raster data.
- * Drawing the text as an image means Arabic is printed correctly, no matter which
- * character set the printer supports.
+ * Draws receipts as images and converts them to ESC/POS raster data.
+ * Text is drawn as an image, so Arabic prints correctly on any printer.
  */
 object Receipt {
 
-    /** Dots per line: 576 for an 80 mm printer, 384 for 58 mm. */
-    fun render(
-        width: Int,
-        logo: Bitmap?,
-        shopName: String,
-        invoiceNo: Int,
-        lines: List<ReceiptLine>,
-        total: Double,
-        currency: String,
-    ): Bitmap {
-        val pad = width * 0.06f
-        val big = width * 0.085f
-        val normal = width * 0.05f
-        val small = width * 0.04f
+    fun receipt(width: Int, logo: Bitmap?, shop: String, sale: Sale): Bitmap {
+        val p = Page(width)
+        if (logo != null) p.image(logo, width * 0.42f)
+        p.center(shop, p.title)
+        p.center("فاتورة رقم ${sale.id}", p.normalPaint)
+        p.center(stamp(sale.time), p.smallPaint)
+        if (sale.staff.isNotBlank()) p.center("الموظف: ${sale.staff}", p.smallPaint)
+        p.divider()
 
-        val maxHeight = 1600 + lines.size * (normal.toInt() * 2 + 18)
-        val bmp = Bitmap.createBitmap(width, maxHeight, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        canvas.drawColor(Color.WHITE)
-
-        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = normal }
-        val boldPaint = Paint(textPaint).apply { typeface = Typeface.DEFAULT_BOLD; textSize = big }
-        val smallPaint = Paint(textPaint).apply { textSize = small }
-        val linePaint = Paint().apply { color = Color.BLACK; strokeWidth = 2f; style = Paint.Style.STROKE }
-        val dashed = Paint(linePaint).apply {
-            pathEffect = android.graphics.DashPathEffect(floatArrayOf(10f, 8f), 0f)
+        for (line in sale.lines) {
+            p.row("${line.qty} × ${line.name}", formatMoney(line.total, sale.currency), p.normalPaint)
+            if (line.note.isNotBlank()) p.right("• ${line.note}", p.smallPaint)
         }
+        p.divider()
 
-        var y = pad
-
-        if (logo != null) {
-            val logoW = width * 0.42f
-            val logoH = logoW * logo.height / logo.width
-            val dst = android.graphics.RectF((width - logoW) / 2, y, (width + logoW) / 2, y + logoH)
-            canvas.drawBitmap(logo, null, dst, null)
-            y += logoH + pad / 2
+        if (sale.discount > 0) p.row("الخصم", "- " + formatMoney(sale.discount, sale.currency), p.normalPaint)
+        p.row("المجموع", formatMoney(sale.total, sale.currency), p.title)
+        p.row("طريقة الدفع", Reports.methods[sale.method] ?: sale.method, p.normalPaint)
+        if (sale.method == "cash") {
+            p.row("المستلم", formatMoney(sale.received, sale.currency), p.normalPaint)
+            p.row("الباقي", formatMoney(sale.change, sale.currency), p.normalPaint)
         }
+        p.divider()
+        p.center("شكراً لزيارتكم", p.smallPaint)
+        return p.finish()
+    }
 
-        // Shop name, centered
-        boldPaint.textAlign = Paint.Align.CENTER
-        y += big
-        canvas.drawText(shopName, width / 2f, y, boldPaint)
-        y += pad / 2
-
-        // Invoice number and date, RTL on the right
-        val stamp = SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.US).format(Date())
-        smallPaint.textAlign = Paint.Align.RIGHT
-        y += small
-        canvas.drawText("فاتورة رقم: $invoiceNo", width - pad, y, smallPaint)
-        y += small * 1.5f
-        canvas.drawText(stamp, width - pad, y, smallPaint)
-        y += pad / 2
-        canvas.drawLine(pad, y, width - pad, y, dashed)
-        y += pad / 2
-
-        // Items: name on the right, amount on the left
-        for (line in lines) {
-            y += normal
-            textPaint.textAlign = Paint.Align.RIGHT
-            canvas.drawText("${line.qty} × ${line.name}", width - pad, y, textPaint)
-            textPaint.textAlign = Paint.Align.LEFT
-            canvas.drawText(formatMoney(line.lineTotal, currency), pad, y, textPaint)
-            y += normal * 0.6f
+    /** Ticket for the bar: items and notes only, no prices. */
+    fun barista(width: Int, sale: Sale): Bitmap {
+        val p = Page(width)
+        p.center("تذكرة البار", p.title)
+        p.center("فاتورة ${sale.id}  •  ${stamp(sale.time)}", p.smallPaint)
+        if (sale.staff.isNotBlank()) p.center("الموظف: ${sale.staff}", p.smallPaint)
+        p.divider()
+        for (line in sale.lines) {
+            p.right("${line.qty} × ${line.name}", p.title)
+            if (line.note.isNotBlank()) p.right("ملاحظة: ${line.note}", p.normalPaint)
+            p.space(p.normalPaint.textSize * 0.4f)
         }
+        return p.finish()
+    }
 
-        y += pad / 2
-        canvas.drawLine(pad, y, width - pad, y, linePaint)
-        y += pad / 2 + big
+    /** Z report: summary of the sales since the last closing. */
+    fun zReport(width: Int, shop: String, summary: Summary, since: Long, currency: String): Bitmap {
+        val p = Page(width)
+        p.center(shop, p.title)
+        p.center("تقرير إغلاق الوردية", p.normalPaint)
+        p.center("من ${stamp(since)}", p.smallPaint)
+        p.center("حتى ${stamp(System.currentTimeMillis())}", p.smallPaint)
+        p.divider()
+        p.row("عدد الفواتير", summary.count.toString(), p.normalPaint)
+        p.row("الخصومات", formatMoney(summary.discounts, currency), p.normalPaint)
+        p.row("المجموع", formatMoney(summary.total, currency), p.title)
+        p.divider()
+        for ((method, total) in summary.byMethod) {
+            p.row(Reports.methods[method] ?: method, formatMoney(total, currency), p.normalPaint)
+        }
+        if (summary.topItems.isNotEmpty()) {
+            p.divider()
+            p.center("الأكثر مبيعاً", p.normalPaint)
+            for ((name, qty) in summary.topItems) p.row("$qty × $name", "", p.smallPaint)
+        }
+        p.divider()
+        p.center("تم الإغلاق", p.smallPaint)
+        return p.finish()
+    }
 
-        // Total
-        boldPaint.textAlign = Paint.Align.RIGHT
-        canvas.drawText("المجموع", width - pad, y, boldPaint)
-        boldPaint.textAlign = Paint.Align.LEFT
-        canvas.drawText(formatMoney(total, currency), pad, y, boldPaint)
-        y += pad
+    /** Ticket with the menu QR code, to put on tables or at the counter. */
+    fun qrTicket(width: Int, logo: Bitmap?, shop: String, url: String): Bitmap {
+        val p = Page(width)
+        if (logo != null) p.image(logo, width * 0.36f)
+        p.center(shop, p.title)
+        p.image(qrBitmap(url, (width * 0.62f).toInt()), width * 0.62f)
+        p.center("امسح الكود لعرض المنيو", p.normalPaint)
+        return p.finish()
+    }
 
-        // Thank-you line
-        smallPaint.textAlign = Paint.Align.CENTER
-        canvas.drawText("شكراً لزيارتكم", width / 2f, y + small, smallPaint)
-        y += small * 2.5f
-
-        return Bitmap.createBitmap(bmp, 0, 0, width, y.toInt().coerceAtMost(maxHeight))
+    fun qrBitmap(text: String, size: Int): Bitmap {
+        val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, size, size, mapOf(EncodeHintType.MARGIN to 1))
+        val px = IntArray(size * size) { i ->
+            if (matrix.get(i % size, i / size)) Color.BLACK else Color.WHITE
+        }
+        return Bitmap.createBitmap(px, size, size, Bitmap.Config.ARGB_8888)
     }
 
     fun formatMoney(value: Double, currency: String): String {
@@ -109,9 +115,11 @@ object Receipt {
         return if (currency.isBlank()) text else "$text $currency"
     }
 
+    private fun stamp(time: Long): String =
+        SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.US).format(Date(time))
+
     /**
      * ESC/POS job: initialize, raster image (dithered to black and white), feed, partial cut.
-     * Width in dots must be a multiple of 8.
      */
     fun toEscPos(image: Bitmap): ByteArray {
         val w = image.width
@@ -122,7 +130,7 @@ object Receipt {
         image.getPixels(px, 0, w, 0, 0, w, h)
         val gray = FloatArray(w * h) { i ->
             val c = px[i]
-            (0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c))
+            0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c)
         }
 
         val raster = ByteArray(bytesPerRow * h)
@@ -148,7 +156,7 @@ object Receipt {
 
         val out = ByteArrayOutputStream()
         out.write(byteArrayOf(0x1B, 0x40))                    // ESC @  initialize
-        out.write(byteArrayOf(0x1D, 0x76, 0x30, 0x00))        // GS v 0  raster image, normal density
+        out.write(byteArrayOf(0x1D, 0x76, 0x30, 0x00))        // GS v 0  raster image
         out.write(bytesPerRow and 0xFF)
         out.write((bytesPerRow shr 8) and 0xFF)
         out.write(h and 0xFF)
@@ -157,5 +165,77 @@ object Receipt {
         out.write(byteArrayOf(0x1B, 0x64, 0x04))              // ESC d 4  feed 4 lines
         out.write(byteArrayOf(0x1D, 0x56, 0x42, 0x00))        // GS V B 0  partial cut
         return out.toByteArray()
+    }
+}
+
+/** Simple top-to-bottom layout on a white bitmap. */
+private class Page(val width: Int) {
+    private val height = 4000
+    private val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    private val canvas = Canvas(bmp).apply { drawColor(Color.WHITE) }
+    private var y = 0f
+    private val pad = width * 0.06f
+
+    private val normal = width * 0.05f
+    private val big = width * 0.085f
+    private val small = width * 0.04f
+
+    private val black = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
+    val normalPaint = Paint(black).apply { textSize = normal }
+    val smallPaint = Paint(black).apply { textSize = small }
+    val strong = Paint(black).apply { textSize = normal; typeface = Typeface.DEFAULT_BOLD }
+    val title = Paint(black).apply { textSize = big; typeface = Typeface.DEFAULT_BOLD }
+    private val dashed = Paint().apply {
+        color = Color.BLACK
+        strokeWidth = 2f
+        style = Paint.Style.STROKE
+        pathEffect = DashPathEffect(floatArrayOf(10f, 8f), 0f)
+    }
+
+    private fun advance(size: Float) {
+        y += size * 1.35f
+    }
+
+    fun center(text: String, paint: Paint) {
+        val p = Paint(paint).apply { textAlign = Paint.Align.CENTER }
+        advance(paint.textSize)
+        canvas.drawText(text, width / 2f, y, p)
+    }
+
+    fun right(text: String, paint: Paint) {
+        val p = Paint(paint).apply { textAlign = Paint.Align.RIGHT }
+        advance(paint.textSize)
+        canvas.drawText(text, width - pad, y, p)
+    }
+
+    /** Name on the right, amount on the left, same line. */
+    fun row(rightText: String, leftText: String, paint: Paint) {
+        val r = Paint(paint).apply { textAlign = Paint.Align.RIGHT }
+        val l = Paint(paint).apply { textAlign = Paint.Align.LEFT }
+        advance(paint.textSize)
+        canvas.drawText(rightText, width - pad, y, r)
+        if (leftText.isNotEmpty()) canvas.drawText(leftText, pad, y, l)
+    }
+
+    fun divider() {
+        y += pad * 0.3f
+        canvas.drawLine(pad, y, width - pad, y, dashed)
+        y += pad * 0.3f
+    }
+
+    fun space(h: Float) {
+        y += h
+    }
+
+    fun image(src: Bitmap, targetWidth: Float) {
+        val h = targetWidth * src.height / src.width
+        val dst = RectF((width - targetWidth) / 2, y, (width + targetWidth) / 2, y + h)
+        canvas.drawBitmap(src, null, dst, null)
+        y += h + pad * 0.4f
+    }
+
+    fun finish(): Bitmap {
+        val h = (y + pad * 1.5f).toInt().coerceIn(1, height)
+        return Bitmap.createBitmap(bmp, 0, 0, width, h)
     }
 }

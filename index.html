@@ -117,6 +117,7 @@ footer img{height:110px;display:block;margin:0 auto 10px}
 .rc-b{padding:14px 24px 30px}
 .rc-b .ab{text-align:center;line-height:1.9;color:#5b4a3a;font-size:14.5px}
 .pr{display:block;margin-top:6px;font:700 15px "El Messiri",Tajawal,sans-serif;color:var(--gold)}
+.m.out .bx img{filter:grayscale(1);opacity:.45}.nf{position:absolute;top:10px;left:10px;padding:3px 10px;border-radius:99px;background:#8a7865;color:#fff;font:700 12px Tajawal,sans-serif}
 .orn{display:flex;align-items:center;gap:10px;font:700 20px "Aref Ruqaa";color:var(--gold);margin:22px 0 10px}
 .orn::before,.orn::after{content:"";flex:1;height:1px;background:var(--gold2)}
 .ings{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
@@ -157,7 +158,7 @@ footer img{height:110px;display:block;margin:0 auto 10px}
 </div>
 <div class="scrim" id="scrim"></div><div id="sheet"></div>
 
-<script src="data-pub.js?v=20261212d"></script>
+<script src="data-pub.js?v=20261212e"></script>
 <script src="common.js"></script>
 <script src="brew.js"></script>
 <script>
@@ -173,7 +174,7 @@ let auto=setInterval(()=>go(cur+1),3200);
 $('#tabs').innerHTML=D.cats.map((c,i)=>`<button class="${i?'':'on'}" data-c="${i}">${c}</button>`).join('');
 const ar=n=>String(n).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);
 $('#menu').innerHTML=D.cats.map((c,i)=>`<div class="chap" id="c${i}"><div class="no">${ar('0'+(i+1))}</div><div><h3>${c}</h3><p>${byCat(c).length} مشروب</p><i class="tri"></i></div></div><div class="mag">${byCat(c).map(p=>`
- <div class="m" data-id="${p.id}"><div class="bx"><img loading="lazy" style="--k:${K(p.id)}" src="${p.img}" alt=""></div><h4>${esc(p.ar)}</h4><small>${esc(p.en)}</small>${p.price!=null?`<b class="pr">${ar(p.price)} ${esc(D.cur||'')}</b>`:''}</div>`).join('')}</div>`).join('');
+ <div class="m${p.avail===false?' out':''}" data-id="${p.id}"><div class="bx"><img loading="lazy" style="--k:${K(p.id)}" src="${p.img}" alt="">${p.avail===false?'<span class="nf">نفد</span>':''}</div><h4>${esc(p.ar)}</h4><small>${esc(p.en)}</small>${p.price!=null?`<b class="pr">${ar(p.price)} ${esc(D.cur||'')}</b>`:''}</div>`).join('')}</div>`).join('');
 $$('#tabs button').forEach(b=>b.onclick=()=>{$$('#tabs button').forEach(x=>x.classList.toggle('on',x===b));$('#c'+b.dataset.c).scrollIntoView({behavior:'smooth'})});
 reveal('.m');
 // highlight the category that is currently on screen while scrolling

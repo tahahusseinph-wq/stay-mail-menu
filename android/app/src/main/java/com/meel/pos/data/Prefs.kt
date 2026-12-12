@@ -15,6 +15,10 @@ object Keys {
     const val PRINTER = "printer"
     const val PAPER = "paper"
     const val INVOICE = "invoice"
+    const val STAFF = "staff"
+    const val STAFF_CURRENT = "staff_current"
+    const val PIN = "pin"
+    const val SHIFT_START = "shift_start"
 }
 
 /** Settings. The GitHub token is stored encrypted on the device. */
@@ -30,6 +34,10 @@ class Prefs(context: Context) {
         Keys.PRINTER to "",
         Keys.PAPER to "80",
         Keys.INVOICE to "1",
+        Keys.STAFF to "",
+        Keys.STAFF_CURRENT to "",
+        Keys.PIN to "",
+        Keys.SHIFT_START to "0",
     )
 
     init {

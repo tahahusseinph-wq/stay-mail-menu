@@ -67,8 +67,8 @@ class GitHubRepo(
 
     fun loadMenu(): MenuFile = MenuFile.parse(fetchText("data-pub.js"))
 
-    /** Saves several files in one commit. Keys are paths in the repo, values are file bytes. */
-    fun commit(message: String, files: Map<String, ByteArray>): String {
+    /** Saves and deletes files in one commit. Keys are paths in the repo, values are file bytes. */
+    fun commit(message: String, files: Map<String, ByteArray>, deletes: List<String> = emptyList()): String {
         val parent = call("GET", "/git/ref/heads/$branch")
             .getJSONObject("object").getString("sha")
         val baseTree = call("GET", "/git/commits/$parent")
@@ -88,6 +88,16 @@ class GitHubRepo(
                     .put("mode", "100644")
                     .put("type", "blob")
                     .put("sha", blob.getString("sha")),
+            )
+        }
+        // A null sha in a tree entry removes that file from the repository
+        for (path in deletes) {
+            tree.put(
+                JSONObject()
+                    .put("path", path)
+                    .put("mode", "100644")
+                    .put("type", "blob")
+                    .put("sha", JSONObject.NULL),
             )
         }
         val newTree = call(

@@ -16,6 +16,10 @@ class MenuItem(val raw: JSONObject) {
     val cat: String get() = raw.optString("cat")
     val img: String get() = raw.optString("img")
     val hot: Boolean get() = raw.optBoolean("hot", false)
+    val avail: Boolean get() = raw.optBoolean("avail", true)
+
+    /** Local file of a product that was added offline and is not published yet. */
+    var localImage: String? = null
 
     val price: Double?
         get() = if (raw.has("price") && !raw.isNull("price")) raw.optDouble("price") else null
@@ -52,6 +56,19 @@ class MenuFile(private val root: JSONObject) {
     fun addItem(obj: JSONObject) {
         root.getJSONArray("items").put(obj)
         items.add(MenuItem(obj))
+    }
+
+    fun find(id: String): MenuItem? = items.find { it.id == id }
+
+    fun removeItem(id: String) {
+        val arr = root.getJSONArray("items")
+        for (i in 0 until arr.length()) {
+            if (arr.getJSONObject(i).optString("id") == id) {
+                arr.remove(i)
+                break
+            }
+        }
+        items.removeAll { it.id == id }
     }
 
     fun toJs(): String = "window.MEEL=" + root.toString() + ";\n"
