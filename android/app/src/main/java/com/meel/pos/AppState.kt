@@ -290,7 +290,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
                         decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                     }
                 }
-                cutPreview = withContext(Dispatchers.Default) { Cutout.cut(Cutout.downscale(bmp)) }
+                cutPreview = withContext(Dispatchers.Default) { Cutout.cut(ctx, Cutout.downscale(bmp)) }
             } catch (e: Exception) {
                 cutPreview = null
                 cutError = "تعذّر قص الصورة: ${e.message ?: e.javaClass.simpleName}"
@@ -592,7 +592,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
         val shop = prefs.get(Keys.SHOP)
         val bytes = withContext(Dispatchers.Default) {
             val out = ByteArrayOutputStream()
-            out.write(Receipt.toEscPos(Receipt.invoice(width, logo, receiptBlocks(), sale, shop)))
+            out.write(Receipt.toEscPos(Receipt.invoice(width, logo, receiptBlocks(), sale, shop, prefs.get(Keys.SITE))))
             if (barista) out.write(Receipt.toEscPos(Receipt.barista(width, sale)))
             out.toByteArray()
         }
@@ -702,9 +702,10 @@ class AppState(app: Application) : AndroidViewModel(app) {
     }
 
     /** Draws the invoice with the given layout and a sample sale. Nothing is printed. */
-    fun previewReceipt(blocks: List<ReceiptBlock>): Bitmap {
-        val sale = ReceiptTemplate.sample(menu?.currency.orEmpty(), staffList().firstOrNull().orEmpty())
-        return Receipt.invoice(paperWidth(), logo(), blocks, sale, prefs.get(Keys.SHOP))
+    fun renderReceipt(blocks: List<ReceiptBlock>, highlight: Int): Receipt.Rendered {
+        val staff = staffList().firstOrNull() ?: "موظف"
+        val sale = ReceiptTemplate.sample(menu?.currency.orEmpty(), staff)
+        return Receipt.render(paperWidth(), logo(), blocks, sale, prefs.get(Keys.SHOP), prefs.get(Keys.SITE), highlight)
     }
 
     fun printReceiptTest(blocks: List<ReceiptBlock>) = launchTask {
@@ -713,7 +714,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
         val width = paperWidth()
         val shop = prefs.get(Keys.SHOP)
         val bytes = withContext(Dispatchers.Default) {
-            Receipt.toEscPos(Receipt.invoice(width, logo(), blocks, sale, shop))
+            Receipt.toEscPos(Receipt.invoice(width, logo(), blocks, sale, shop, prefs.get(Keys.SITE)))
         }
         Printer.send(ip, bytes)
         notice = "طُبعت الفاتورة التجريبية"

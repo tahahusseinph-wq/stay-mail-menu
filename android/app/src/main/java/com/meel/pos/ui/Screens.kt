@@ -5,6 +5,12 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.material3.CircularProgressIndicator
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.viewinterop.AndroidView
 import com.meel.pos.R
 import com.meel.pos.print.ReceiptBlock
@@ -928,6 +934,7 @@ private val textSizes = listOf("s" to "صغير", "n" to "عادي", "l" to "ك�
 private val alignOptions = listOf("r" to "يمين", "c" to "وسط", "l" to "يسار")
 private val logoSizes = listOf("s" to "صغير", "n" to "وسط", "l" to "كبير")
 private val spaceSizes = listOf("s" to "قليلة", "n" to "متوسطة", "l" to "كبيرة")
+private val qrSizes = listOf("s" to "صغير", "n" to "وسط", "l" to "كبير")
 
 @Composable
 fun SettingsScreen(vm: AppState) {
@@ -1065,7 +1072,14 @@ private fun ChoiceRow(options: List<Pair<String, String>>, selected: String, onP
 @Composable
 private fun InvoiceEditor(vm: AppState, onBack: () -> Unit) {
     var blocks by remember { mutableStateOf(vm.receiptBlocks()) }
-    var preview by remember { mutableStateOf<Bitmap?>(null) }
+    var selected by remember { mutableIntStateOf(-1) }
+    var rendered by remember { mutableStateOf<Receipt.Rendered?>(null) }
+
+    // Redraw the page shortly after each change, so typing stays smooth
+    LaunchedEffect(blocks, selected) {
+        delay(120)
+        rendered = withContext(Dispatchers.Default) { vm.renderReceipt(blocks, selected) }
+    }
 
     fun change(i: Int, b: ReceiptBlock) {
         blocks = blocks.toMutableList().also { it[i] = b }
@@ -1077,6 +1091,18 @@ private fun InvoiceEditor(vm: AppState, onBack: () -> Unit) {
         val list = blocks.toMutableList()
         list[i] = list[j].also { list[j] = list[i] }
         blocks = list
+        selected = j
+    }
+
+    fun remove(i: Int) {
+        blocks = blocks.filterIndexed { k, _ -> k != i }
+        selected = -1
+    }
+
+    fun insert(type: String) {
+        val at = if (selected >= 0) selected + 1 else blocks.size
+        blocks = blocks.toMutableList().also { it.add(at, ReceiptTemplate.newBlock(type)) }
+        selected = at
     }
 
     LazyColumn(
@@ -1084,84 +1110,116 @@ private fun InvoiceEditor(vm: AppState, onBack: () -> Unit) {
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { NeuButton("رجوع", onClick = onBack, primary = false) }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                NeuButton("رجوع", onClick = onBack, primary = false)
+                NeuButton("حفظ التصميم", onClick = { vm.saveReceipt(blocks) }, enabled = !vm.busy)
+            }
+        }
         item {
             Text(
-                "صمّم الفاتورة من فوق لتحت. غيّر أي سطر، انقله، احذفه، أو أضف عناصر جديدة. بعدها اضغط معاينة، وبعدين حفظ.",
+                "اضغط على أي جزء من الفاتورة لتعدله. الإطار الذهبي يبيّن الجزء المحدد.",
                 color = Mute, fontFamily = Tajawal,
             )
         }
         item {
-            Text(
-                "المتغيرات: " + ReceiptTemplate.placeholders.joinToString("  "),
-                fontFamily = Tajawal, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-            )
-        }
-        item {
-            Text(
-                "أي سطر فيه متغير فاضي (مثلاً اسم الموظف إذا ما اخترت موظف) ينحذف تلقائياً من الفاتورة.",
-                color = Mute, fontFamily = Tajawal, fontSize = 12.sp,
-            )
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                NeuButton("معاينة", onClick = { preview = vm.previewReceipt(blocks) }, modifier = Modifier.weight(1f))
-                NeuButton(
-                    "طباعة تجريبية",
-                    onClick = { vm.printReceiptTest(blocks) },
-                    enabled = !vm.busy,
-                    primary = false,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-        preview?.let { bmp ->
-            item {
+            val page = rendered
+            if (page == null) {
+                Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = Gold)
+                }
+            } else {
                 Image(
-                    bitmap = bmp.asImageBitmap(),
-                    contentDescription = "معاينة الفاتورة",
+                    bitmap = page.bitmap.asImageBitmap(),
+                    contentDescription = "الفاتورة",
                     contentScale = ContentScale.FillWidth,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Color.White)
+                        .pointerInput(page) {
+                            detectTapGestures { offset ->
+                                // Map the tap from the screen to the page bitmap
+                                val y = offset.y * page.bitmap.width / size.width.toFloat()
+                                selected = page.boxes.indexOfFirst { box -> box != null && y >= box.top && y < box.bottom }
+                            }
+                        },
                 )
             }
         }
-        itemsIndexed(blocks) { i, b ->
-            NeuCard {
-                BlockEditor(
-                    block = b,
-                    first = i == 0,
-                    last = i == blocks.lastIndex,
-                    onChange = { change(i, it) },
-                    onUp = { move(i, -1) },
-                    onDown = { move(i, 1) },
-                    onDelete = { blocks = blocks.filterIndexed { k, _ -> k != i } },
-                )
+        item {
+            Text("أجزاء الفاتورة", fontFamily = ElMessiri, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Gold)
+        }
+        item {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                blocks.forEachIndexed { i, b ->
+                    NeuChip(
+                        "${i + 1}. ${blockLabel(b)}",
+                        selected = selected == i,
+                        onClick = { selected = if (selected == i) -1 else i },
+                    )
+                }
             }
         }
-        item { Text("أضف عنصر", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Gold) }
+        if (selected in blocks.indices) {
+            item {
+                NeuCard {
+                    BlockEditor(
+                        block = blocks[selected],
+                        first = selected == 0,
+                        last = selected == blocks.lastIndex,
+                        onChange = { change(selected, it) },
+                        onUp = { move(selected, -1) },
+                        onDown = { move(selected, 1) },
+                        onDelete = { remove(selected) },
+                    )
+                }
+            }
+        }
+        item {
+            Text(
+                if (selected >= 0) "أضف عنصر بعد الجزء المحدد" else "أضف عنصر في آخر الفاتورة",
+                fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Gold,
+            )
+        }
         item {
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ReceiptTemplate.types.forEach { (type, label) ->
-                    NeuChip(label, selected = false, onClick = { blocks = blocks + ReceiptTemplate.newBlock(type) })
+                    NeuChip(label, selected = false, onClick = { insert(type) })
                 }
             }
         }
         item {
-            NeuButton("حفظ التصميم", onClick = { vm.saveReceipt(blocks) }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth())
+            NeuButton(
+                "طباعة تجريبية",
+                onClick = { vm.printReceiptTest(blocks) },
+                enabled = !vm.busy,
+                primary = false,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
         item {
             NeuButton(
                 "استرجاع التصميم الافتراضي (احفظ بعدها)",
-                onClick = { blocks = ReceiptTemplate.default() },
+                onClick = { blocks = ReceiptTemplate.default(); selected = -1 },
                 primary = false,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         item { Box(Modifier.height(16.dp)) }
     }
+}
+
+private fun blockLabel(b: ReceiptBlock): String = when (b.type) {
+    "text" -> b.text.take(14).ifBlank { "نص" }
+    "row" -> b.right.take(14).ifBlank { "سطر" }
+    else -> ReceiptTemplate.types[b.type] ?: b.type
 }
 
 @Composable
@@ -1203,6 +1261,11 @@ private fun BlockEditor(
                 NeuChip("عريض", selected = block.bold, onClick = { onChange(block.copy(bold = !block.bold)) })
             }
             "logo" -> ChoiceRow(logoSizes, block.size) { onChange(block.copy(size = it)) }
+            "qr" -> {
+                NeuField(block.right, { onChange(block.copy(right = it)) }, "البيانات في الكود (الرابط)")
+                NeuField(block.text, { onChange(block.copy(text = it)) }, "نص تحت الكود (اختياري)")
+                ChoiceRow(qrSizes, block.size) { onChange(block.copy(size = it)) }
+            }
             "space" -> ChoiceRow(spaceSizes, block.size) { onChange(block.copy(size = it)) }
             "items" -> Text("تنعرض كل الأصناف مع ملاحظاتها تلقائياً", color = Mute, fontFamily = Tajawal, fontSize = 13.sp)
             "line" -> Text("خط فاصل منقّط", color = Mute, fontFamily = Tajawal, fontSize = 13.sp)

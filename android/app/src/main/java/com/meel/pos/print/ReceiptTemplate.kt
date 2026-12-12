@@ -59,12 +59,13 @@ object ReceiptTemplate {
         "line" to "خط فاصل",
         "items" to "أصناف الفاتورة",
         "space" to "مسافة",
+        "qr" to "رمز QR للموقع",
     )
 
     /** Placeholders that the text and row blocks can use. */
     val placeholders: List<String> = listOf(
         "{shop}", "{invoice}", "{datetime}", "{date}", "{time}", "{staff}",
-        "{method}", "{subtotal}", "{discount}", "{total}", "{received}", "{change}",
+        "{method}", "{subtotal}", "{discount}", "{total}", "{received}", "{change}", "{site}",
     )
 
     /** The layout the app used before the owner could edit it. */
@@ -84,6 +85,7 @@ object ReceiptTemplate {
         ReceiptBlock("row", right = "الباقي", left = "{change}"),
         ReceiptBlock("line"),
         ReceiptBlock("text", text = "شكراً لزيارتكم", size = "s"),
+        ReceiptBlock("qr", right = "{site}", text = "امسح الكود لعرض المنيو", size = "n"),
     )
 
     fun newBlock(type: String): ReceiptBlock = when (type) {
@@ -91,6 +93,7 @@ object ReceiptTemplate {
         "row" -> ReceiptBlock("row", right = "البند", left = "{total}")
         "logo" -> ReceiptBlock("logo", size = "n")
         "space" -> ReceiptBlock("space", size = "n")
+        "qr" -> ReceiptBlock("qr", right = "{site}", text = "امسح الكود لعرض المنيو", size = "n")
         else -> ReceiptBlock(type)
     }
 
@@ -109,12 +112,13 @@ object ReceiptTemplate {
     }
 
     /** Values for each placeholder, for one sale. Empty means "not shown". */
-    fun values(sale: Sale, shop: String): Map<String, String> {
+    fun values(sale: Sale, shop: String, site: String = ""): Map<String, String> {
         val cur = sale.currency
         val at = Date(sale.time)
         val cash = sale.method == "cash"
         return mapOf(
             "{shop}" to shop,
+            "{site}" to site,
             "{invoice}" to sale.id.toString(),
             "{datetime}" to SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.US).format(at),
             "{date}" to SimpleDateFormat("yyyy/MM/dd", Locale.US).format(at),

@@ -29,32 +29,105 @@ object Receipt {
     fun receipt(width: Int, logo: Bitmap?, shop: String, sale: Sale): Bitmap =
         invoice(width, logo, ReceiptTemplate.default(), sale, shop)
 
-    /** Invoice drawn block by block from the owner's template. */
-    fun invoice(width: Int, logo: Bitmap?, blocks: List<ReceiptBlock>, sale: Sale, shop: String): Bitmap {
+    /** Where a block landed on the page, in pixels. Null when the block is not shown. */
+    data class Rendered(val bitmap: Bitmap, val boxes: List<RectF?>)
+
+    /** Invoice for printing. */
+    fun invoice(width: Int, logo: Bitmap?, blocks: List<ReceiptBlock>, sale: Sale, shop: String, site: String = ""): Bitmap =
+        render(width, logo, blocks, sale, shop, site).bitmap
+
+    /**
+     * Draws the invoice block by block. [highlight] draws a frame around one block
+     * (used by the editor preview only, never printed).
+     */
+    fun render(
+        width: Int,
+        logo: Bitmap?,
+        blocks: List<ReceiptBlock>,
+        sale: Sale,
+        shop: String,
+        site: String = "",
+        highlight: Int = -1,
+    ): Rendered {
         val p = Page(width)
-        val values = ReceiptTemplate.values(sale, shop)
+        val values = ReceiptTemplate.values(sale, shop, site)
+        val mono = logo?.let { silhouette(it) }
+        val boxes = ArrayList<RectF?>(blocks.size)
         for (b in blocks) {
-            when (b.type) {
-                "logo" -> if (logo != null) {
-                    p.image(logo, width * when (b.size) { "s" -> 0.30f; "l" -> 0.55f; else -> 0.42f })
-                }
-                "text" -> ReceiptTemplate.fill(b.text, values)?.let {
-                    p.aligned(it, p.paint(b.size, b.bold), b.align)
-                }
-                "row" -> {
-                    val right = ReceiptTemplate.fill(b.right, values)
-                    val left = ReceiptTemplate.fill(b.left, values)
-                    if (right != null && left != null) p.row(right, left, p.paint(b.size, b.bold))
-                }
-                "line" -> p.divider()
-                "items" -> for (line in sale.lines) {
-                    p.row("${line.qty} × ${line.name}", formatMoney(line.total, sale.currency), p.normalPaint)
-                    if (line.note.isNotBlank()) p.right("• ${line.note}", p.smallPaint)
-                }
-                "space" -> p.space(p.paint(b.size, false).textSize * 0.8f)
-            }
+            val top = p.cursorY
+            val drawn = drawBlock(p, b, width, mono, values, sale)
+            boxes += if (drawn) RectF(0f, top, width.toFloat(), p.cursorY) else null
         }
-        return p.finish()
+        if (highlight in boxes.indices) boxes[highlight]?.let { p.frame(it) }
+        return Rendered(p.finish(), boxes)
+    }
+
+    private fun drawBlock(
+        p: Page,
+        b: ReceiptBlock,
+        width: Int,
+        logo: Bitmap?,
+        values: Map<String, String>,
+        sale: Sale,
+    ): Boolean {
+        when (b.type) {
+            "logo" -> {
+                if (logo == null) return false
+                p.image(logo, width * logoFraction(b.size))
+            }
+            "text" -> {
+                val text = ReceiptTemplate.fill(b.text, values) ?: return false
+                p.aligned(text, p.paint(b.size, b.bold), b.align)
+            }
+            "row" -> {
+                val right = ReceiptTemplate.fill(b.right, values) ?: return false
+                val left = ReceiptTemplate.fill(b.left, values) ?: return false
+                p.row(right, left, p.paint(b.size, b.bold))
+            }
+            "line" -> p.divider()
+            "items" -> for (line in sale.lines) {
+                p.row("${line.qty} × ${line.name}", formatMoney(line.total, sale.currency), p.normalPaint)
+                if (line.note.isNotBlank()) p.right("• ${line.note}", p.smallPaint)
+            }
+            "qr" -> {
+                val data = ReceiptTemplate.fill(b.right, values) ?: return false
+                val frac = qrFraction(b.size)
+                p.image(qrBitmap(data, (width * frac).toInt()), width * frac)
+                ReceiptTemplate.fill(b.text, values)?.takeIf { it.isNotBlank() }?.let { p.center(it, p.smallPaint) }
+            }
+            "space" -> p.space(p.paint(b.size, false).textSize * 0.8f)
+            else -> return false
+        }
+        return true
+    }
+
+    private fun logoFraction(size: String): Float = when (size) {
+        "s" -> 0.30f
+        "l" -> 0.55f
+        else -> 0.42f
+    }
+
+    private fun qrFraction(size: String): Float = when (size) {
+        "s" -> 0.30f
+        "l" -> 0.55f
+        else -> 0.40f
+    }
+
+    /**
+     * The logo as a plain black shape with no background, so it prints cleanly
+     * on thermal paper instead of as a grey box.
+     */
+    fun silhouette(src: Bitmap): Bitmap {
+        val w = src.width
+        val h = src.height
+        val px = IntArray(w * h)
+        src.getPixels(px, 0, w, 0, 0, w, h)
+        for (i in px.indices) {
+            val c = px[i]
+            val lum = 0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c)
+            px[i] = if (Color.alpha(c) >= 100 && lum < 235f) Color.BLACK else Color.TRANSPARENT
+        }
+        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     }
 
     /** Ticket for the bar: items and notes only, no prices. */
@@ -211,6 +284,20 @@ private class Page(val width: Int) {
 
     private fun advance(size: Float) {
         y += size * 1.35f
+    }
+
+    /** Height reached so far, in pixels. */
+    val cursorY: Float get() = y
+
+    /** Dashed frame around a block, used only in the editor preview. */
+    fun frame(r: RectF) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(182, 138, 74)
+            style = Paint.Style.STROKE
+            strokeWidth = 3f
+            pathEffect = DashPathEffect(floatArrayOf(8f, 6f), 0f)
+        }
+        canvas.drawRect(r.left + 2f, r.top + 2f, r.right - 2f, r.bottom - 2f, paint)
     }
 
     fun center(text: String, paint: Paint) {

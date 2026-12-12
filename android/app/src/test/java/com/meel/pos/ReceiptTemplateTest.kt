@@ -58,4 +58,25 @@ class ReceiptTemplateTest {
         assertEquals(SaleLine::class.java, sale.lines.first()::class.java)
         assertTrue(sale.total > 0)
     }
+
+    @Test
+    fun renderReportsWhereEachBlockIs() {
+        val sale = ReceiptTemplate.sample("", "أحمد")
+        val blocks = ReceiptTemplate.default()
+        val r = Receipt.render(576, null, blocks, sale, "ابقى ميل", "https://stay-mail.com/", highlight = 2)
+        assertEquals(blocks.size, r.boxes.size)
+        // the logo is skipped (no bitmap given), everything else is shown
+        assertNull(r.boxes[0])
+        val text = r.boxes[1]!!
+        val qr = r.boxes.last()!!
+        assertTrue(text.bottom <= qr.top + 1f)
+        assertTrue(qr.bottom <= r.bitmap.height + 1f)
+    }
+
+    @Test
+    fun qrIsLeftOutWithoutSiteAddress() {
+        val sale = ReceiptTemplate.sample("", "")
+        val r = Receipt.render(576, null, listOf(ReceiptBlock("qr", right = "{site}")), sale, "x", site = "")
+        assertNull(r.boxes[0])
+    }
 }
