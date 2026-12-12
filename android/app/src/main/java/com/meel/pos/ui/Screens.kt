@@ -1,6 +1,10 @@
 package com.meel.pos.ui
 
 import android.graphics.Bitmap
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.platform.LocalContext
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.aspectRatio
@@ -137,13 +141,30 @@ fun AppRoot(vm: AppState = viewModel()) {
 
 @Composable
 private fun BrandHeader(title: String) {
-    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp)) {
+    val ctx = LocalContext.current
+    Row(
+        Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Image(
+                painter = painterResource(R.drawable.logo_gold),
+                contentDescription = "ابقى ميل",
+                modifier = Modifier.height(64.dp).aspectRatio(200f / 379f),
+            )
+            Text(title, fontFamily = Tajawal, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Mute)
+        }
+        // Small credit badge at the end of the header, away from the text and the content
         Image(
-            painter = painterResource(R.drawable.logo_gold),
-            contentDescription = "ابقى ميل",
-            modifier = Modifier.height(64.dp).aspectRatio(200f / 379f),
+            painter = painterResource(R.drawable.obscorn_badge),
+            contentDescription = "تم تصميم التطبيق بواسطة OBSCORN",
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .clickable {
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://obscorn.com/")))
+                },
         )
-        Text(title, fontFamily = Tajawal, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Mute)
     }
 }
 
