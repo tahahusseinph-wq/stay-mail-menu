@@ -65,6 +65,18 @@ class GitHubRepo(
         }
     }
 
+    /** Downloads a binary file from the branch (product photos). */
+    fun fetchBytes(path: String): ByteArray {
+        val req = Request.Builder()
+            .url("https://raw.githubusercontent.com/$owner/$repo/$branch/$path")
+            .apply { if (token.isNotBlank()) header("Authorization", "Bearer $token") }
+            .build()
+        http.newCall(req).execute().use { res ->
+            if (!res.isSuccessful) throw IOException("تعذّر تحميل الصورة (${res.code})")
+            return res.body?.bytes() ?: ByteArray(0)
+        }
+    }
+
     fun loadMenu(): MenuFile = MenuFile.parse(fetchText("data-pub.js"))
 
     /** Saves and deletes files in one commit. Keys are paths in the repo, values are file bytes. */

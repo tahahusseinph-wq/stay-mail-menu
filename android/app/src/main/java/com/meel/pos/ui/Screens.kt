@@ -248,7 +248,7 @@ fun CashierScreen(vm: AppState) {
             verticalArrangement = Arrangement.Center,
         ) {
             Text("ما انحمّل المنيو بعد", fontFamily = ElMessiri, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Text("تأكد من بيانات GitHub في الإعدادات", color = Mute, modifier = Modifier.padding(vertical = 8.dp))
+            Text("تأكد من الاتصال بالإنترنت مرة وحدة لتحميل المنيو", color = Mute, modifier = Modifier.padding(vertical = 8.dp))
             NeuButton("إعادة التحميل", onClick = { vm.reload() })
         }
         return
@@ -779,6 +779,11 @@ private fun AddProductForm(vm: AppState) {
             modifier = Modifier.fillMaxWidth(),
         )
 
+        if (vm.busy && vm.cutPreview == null) {
+            Text("جاري قص الخلفية...", color = Gold, fontFamily = Tajawal, fontWeight = FontWeight.Bold)
+        }
+        vm.cutError?.let { Text(it, color = errorColor, fontFamily = Tajawal) }
+
         vm.cutPreview?.let { bmp ->
             Box(
                 Modifier.fillMaxWidth().height(220.dp).neu(radius = 24.dp, depth = 6.dp, pressed = true, fill = Iv2).padding(14.dp),
@@ -798,6 +803,9 @@ private fun AddProductForm(vm: AppState) {
         NeuField(en, { en = it }, "الاسم بالإنجليزي (اختياري)")
 
         Text("التصنيف", fontFamily = ElMessiri, fontWeight = FontWeight.Bold)
+        if (cats.isEmpty()) {
+            Text("الأقسام تنحمّل من الموقع مرة وحدة، لما يكون في اتصال", color = Mute, fontFamily = Tajawal, fontSize = 13.sp)
+        }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             cats.forEach { c -> NeuChip(c, selected = cat == c, onClick = { cat = c }) }
         }
@@ -820,7 +828,7 @@ private fun AddProductForm(vm: AppState) {
         NeuField(about, { about = it }, "وصف قصير (اختياري)", singleLine = false, minLines = 2)
 
         NeuButton(
-            "نشر على الموقع",
+            "إضافة المنتج",
             onClick = {
                 vm.addProduct(
                     ar = ar.trim(),
@@ -963,12 +971,12 @@ private fun ConfigPage(vm: AppState, onBack: () -> Unit) {
     ) {
         NeuButton("رجوع", onClick = onBack, primary = false)
 
-        Text("GitHub", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Gold)
+        Text("الربط", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Gold)
         NeuField(owner, { owner = it }, "المالك (owner)")
         NeuField(repo, { repo = it }, "اسم المستودع")
         NeuField(branch, { branch = it }, "الفرع الذي يُنشر منه الموقع")
-        NeuField(token, { token = it }, "توكن GitHub (Contents: Read & Write)", visual = PasswordVisualTransformation())
-        NeuButton("مزامنة الآن", onClick = { vm.syncNowClicked() }, enabled = !vm.busy, primary = false, modifier = Modifier.fillMaxWidth())
+        NeuField(token, { token = it }, "مفتاح الربط", visual = PasswordVisualTransformation())
+        NeuButton("نشر التغييرات المعلقة", onClick = { vm.syncNowClicked() }, primary = false, modifier = Modifier.fillMaxWidth())
         Text(
             if (vm.pendingCount == 0) "كل التغييرات منشورة على الموقع" else "تغييرات تنتظر النشر: ${vm.pendingCount}",
             fontFamily = Tajawal, fontWeight = FontWeight.Bold, color = if (vm.pendingCount == 0) Wood else errorColor,

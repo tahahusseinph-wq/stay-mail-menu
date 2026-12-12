@@ -33,6 +33,8 @@ import com.meel.pos.print.Receipt
 import com.meel.pos.print.ReceiptBlock
 import com.meel.pos.print.ReceiptTemplate
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -76,8 +78,13 @@ class AppState(app: Application) : AndroidViewModel(app) {
     /** Last menu from GitHub, without the queued changes applied. */
     private var remoteJs: String? = null
 
+    /** Only one publish at a time, so the same change is never sent twice. */
+    private val syncLock = Mutex()
+
     init {
-        reload()
+        remoteJs = store.cachedMenu()
+        if (remoteJs != null) refreshDisplay()
+        viewModelScope.launch { quietSetup() }
     }
 
     private fun repo() = GitHubRepo(
@@ -87,7 +94,20 @@ class AppState(app: Application) : AndroidViewModel(app) {
         prefs.get(Keys.TOKEN),
     )
 
+    /** Quiet background action: no progress bar. */
     private fun launchTask(success: String? = null, block: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                block()
+                if (success != null) notice = success
+            } catch (e: Exception) {
+                notice = e.message ?: e.javaClass.simpleName
+            }
+        }
+    }
+
+    /** Work the user waits for (refresh, photo cutout): shows the progress bar. */
+    private fun launchBusy(success: String? = null, block: suspend () -> Unit) {
         viewModelScope.launch {
             busy = true
             try {
@@ -101,32 +121,77 @@ class AppState(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---------- Menu loading and offline queue ----------
+    // ---------- Menu: kept on the phone, changes are queued and sent in the background ----------
 
-    /** Rebuilds the visible menu: last remote copy plus the changes that are still queued. */
+    /** Rebuilds the visible menu: saved copy plus the changes that are still queued. */
     private fun refreshDisplay() {
         val js = remoteJs ?: return
         val base = MenuFile.parse(js)
         MenuOps.apply(base, store.pendingOps(), store.pendingDir)
+        for (item in base.items) {
+            if (item.localImage == null) {
+                val f = store.imageFile(item.img)
+                if (f.exists()) item.localImage = f.absolutePath
+            }
+        }
         menu = base
         pendingCount = store.pendingOps().size
     }
 
-    fun reload() = launchTask {
+    /** Copies the menu and the page from the site to the phone. */
+    private suspend fun fetchCopy() {
         val r = repo()
-        val fresh = try {
-            withContext(Dispatchers.IO) { r.fetchText("data-pub.js") }
-        } catch (e: Exception) {
-            null
+        val (js, index) = withContext(Dispatchers.IO) {
+            r.fetchText("data-pub.js") to r.fetchText("index.html")
         }
-        if (fresh != null) {
-            remoteJs = fresh
-            store.cacheMenu(fresh)
-        } else {
-            remoteJs = store.cachedMenu() ?: throw IllegalStateException("ما في اتصال ولا نسخة محفوظة من المنيو")
+        store.cacheMenu(js)
+        store.cacheIndex(index)
+        remoteJs = js
+    }
+
+    /** Downloads photos that are not on the phone yet, and removes photos of deleted products. */
+    private suspend fun fetchMissingImages() {
+        val js = remoteJs ?: return
+        val r = repo()
+        val items = MenuFile.parse(js).items
+        withContext(Dispatchers.IO) {
+            val wanted = items.map { File(it.img).name }.toSet()
+            store.imagesDir.listFiles()?.filter { it.name !in wanted }?.forEach { it.delete() }
+            for (item in items) {
+                val f = store.imageFile(item.img)
+                if (f.exists()) continue
+                try {
+                    f.writeBytes(r.fetchBytes(item.img))
+                } catch (e: Exception) {
+                    // Try again next time
+                }
+            }
+        }
+    }
+
+    /** At start: show the saved copy right away. Download only if this phone has no copy yet. */
+    private suspend fun quietSetup() {
+        try {
+            if (remoteJs == null || store.cachedIndex() == null) fetchCopy()
+            fetchMissingImages()
+            refreshDisplay()
+            if (pendingCount > 0) publishPending()
+        } catch (e: Exception) {
+            // No connection: the phone keeps working from its saved copy
+        }
+    }
+
+    /** Manual refresh, from the configuration page. */
+    fun reload() = launchBusy {
+        try {
+            fetchCopy()
+            fetchMissingImages()
+            refreshDisplay()
+        } catch (e: Exception) {
+            if (remoteJs == null) throw IllegalStateException("ما في اتصال ولا نسخة محفوظة من المنيو")
+            refreshDisplay()
             notice = "بدون اتصال: نعرض آخر نسخة محفوظة"
         }
-        refreshDisplay()
     }
 
     private fun enqueue(op: JSONObject) {
@@ -137,86 +202,99 @@ class AppState(app: Application) : AndroidViewModel(app) {
     private fun update(id: String, set: JSONObject): JSONObject =
         JSONObject().put("t", "update").put("id", id).put("set", set)
 
-    /** Publishes the queued changes. If there is no connection they stay queued. */
-    private suspend fun publishNow(success: String) {
-        try {
-            syncNow()
-            notice = success
-        } catch (e: Exception) {
-            notice = "محفوظ على الجهاز، وبينشر لما يتوفر الاتصال (${e.message ?: "خطأ"})"
+    /** Sends the queued changes in the background. No progress bar; if offline they stay queued. */
+    private suspend fun publishPending(success: String? = null) {
+        syncLock.withLock {
+            try {
+                commitPending()
+                if (success != null) notice = success
+            } catch (e: IllegalStateException) {
+                notice = e.message
+            } catch (e: Exception) {
+                notice = "محفوظ على الجهاز، وبينزل على الموقع لما يتوفر الاتصال"
+            }
         }
     }
 
-    /** Applies the queue to a fresh copy of the menu and writes it to GitHub in one commit. */
-    private suspend fun syncNow() {
+    /** Applies the queue to the saved copy and writes it in one commit. */
+    private suspend fun commitPending() {
         val r = repo()
-        if (!r.isConfigured) throw IllegalStateException("أدخل توكن GitHub من الإعدادات")
+        if (!r.isConfigured) throw IllegalStateException("أكمل بيانات الربط من صفحة التكوين")
         val all = store.pendingOps()
         if (all.isEmpty()) return
+        val js = remoteJs ?: throw IllegalStateException("المنيو ما انحمّل بعد")
+        val menuFile = MenuFile.parse(js)
 
         // A product added and then deleted before publishing cancels out
-        val added = all.filter { it.getString("t") == "add" }.map { it.getJSONObject("item").getString("id") }.toSet()
+        val added = all.filter { it.getString("t") == "add" }.associateBy { it.getJSONObject("item").getString("id") }
         val removed = all.filter { it.getString("t") == "delete" }.map { it.getString("id") }.toSet()
-        val cancelled = added intersect removed
+        val cancelled = added.keys intersect removed
+        for (id in cancelled) {
+            added[id]?.let { store.pendingImage(it.getJSONObject("item").getString("img")).delete() }
+        }
         val ops = all.filter { op -> MenuOps.opId(op)?.let { it !in cancelled } ?: true }
 
-        val fresh = withContext(Dispatchers.IO) { r.fetchText("data-pub.js") }
-        val menuFile = MenuFile.parse(fresh)
-        if (ops.isEmpty()) {
-            store.clearPending()
-            refreshDisplay()
-            return
-        }
-        MenuOps.apply(menuFile, ops, store.pendingDir)
-
-        val images = LinkedHashMap<String, ByteArray>()
-        val deletes = mutableListOf<String>()
-        for (op in ops) {
-            when (op.getString("t")) {
-                "add" -> {
-                    val img = op.getJSONObject("item").getString("img")
-                    images[img] = store.pendingImage(img).readBytes()
+        if (ops.isNotEmpty()) {
+            MenuOps.apply(menuFile, ops, store.pendingDir)
+            val files = LinkedHashMap<String, ByteArray>()
+            val deletes = mutableListOf<String>()
+            val publishedImages = mutableListOf<String>()
+            for (op in ops) {
+                when (op.getString("t")) {
+                    "add" -> {
+                        val img = op.getJSONObject("item").getString("img")
+                        files[img] = store.pendingImage(img).readBytes()
+                        publishedImages += img
+                    }
+                    "delete" -> op.optString("img").takeIf { it.isNotEmpty() }?.let { deletes += it }
                 }
-                "delete" -> op.optString("img").takeIf { it.isNotEmpty() }?.let { deletes += it }
             }
-        }
+            val html = withContext(Dispatchers.IO) {
+                bumpDataVersion(store.cachedIndex() ?: r.fetchText("index.html"))
+            }
+            files["data-pub.js"] = menuFile.toJs().toByteArray(Charsets.UTF_8)
+            files["index.html"] = html.toByteArray(Charsets.UTF_8)
+            withContext(Dispatchers.IO) { r.commit("Menu update: ${ops.size} change(s)", files, deletes) }
 
-        withContext(Dispatchers.IO) {
-            val index = bumpDataVersion(r.fetchText("index.html"))
-            val files = linkedMapOf(
-                "data-pub.js" to menuFile.toJs().toByteArray(Charsets.UTF_8),
-                "index.html" to index.toByteArray(Charsets.UTF_8),
-            )
-            files.putAll(images)
-            r.commit("Menu update: ${ops.size} change(s)", files, deletes)
+            val clean = menuFile.toJs()
+            remoteJs = clean
+            store.cacheMenu(clean)
+            store.cacheIndex(html)
+            publishedImages.forEach { img -> store.pendingImage(img).renameTo(store.imageFile(img)) }
+            deletes.forEach { store.imageFile(it).delete() }
         }
-
-        val clean = menuFile.toJs()
-        remoteJs = clean
-        store.cacheMenu(clean)
-        store.clearPending()
+        store.dropPending(all.size)
         refreshDisplay()
     }
 
     fun syncNowClicked() = launchTask {
         if (pendingCount == 0) {
-            notice = "ما في تغييرات تنتظر النشر"
+            notice = "كل التغييرات منشورة"
             return@launchTask
         }
-        publishNow("تم نشر التغييرات على الموقع")
+        publishPending("تم النشر على الموقع")
     }
 
     // ---------- Products ----------
 
+    var cutError by mutableStateOf<String?>(null)
+        private set
+
     fun loadPhoto(uri: Uri) {
-        launchTask {
-            val bmp = withContext(Dispatchers.IO) {
-                val src = ImageDecoder.createSource(ctx.contentResolver, uri)
-                ImageDecoder.decodeBitmap(src) { decoder, _, _ ->
-                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        cutError = null
+        launchBusy {
+            try {
+                val bmp = withContext(Dispatchers.IO) {
+                    val src = ImageDecoder.createSource(ctx.contentResolver, uri)
+                    ImageDecoder.decodeBitmap(src) { decoder, _, _ ->
+                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    }
                 }
+                cutPreview = withContext(Dispatchers.Default) { Cutout.cut(Cutout.downscale(bmp)) }
+            } catch (e: Exception) {
+                cutPreview = null
+                cutError = "تعذّر قص الصورة: ${e.message ?: e.javaClass.simpleName}"
             }
-            cutPreview = withContext(Dispatchers.Default) { Cutout.cut(Cutout.downscale(bmp)) }
         }
     }
 
@@ -256,7 +334,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
             enqueue(JSONObject().put("t", "add").put("item", obj))
             cutPreview = null
             onDone()
-            publishNow("تم نشر المنتج على الموقع")
+            publishPending("تم نشر المنتج على الموقع")
         }
     }
 
@@ -279,18 +357,18 @@ class AppState(app: Application) : AndroidViewModel(app) {
             .put("ing", JSONArray(ingredients))
             .put("price", price ?: JSONObject.NULL)
         enqueue(update(id, set))
-        publishNow("تم حفظ التعديل")
+        publishPending("تم حفظ التعديل")
     }
 
     fun setAvailable(id: String, available: Boolean) = launchTask {
         enqueue(update(id, JSONObject().put("avail", available)))
-        publishNow(if (available) "الصنف متوفر الآن" else "تم تعليم الصنف نفد")
+        publishPending(if (available) "الصنف متوفر الآن" else "تم تعليم الصنف نفد")
     }
 
     fun deleteProduct(id: String) = launchTask {
         val img = menu?.find(id)?.img.orEmpty()
         enqueue(JSONObject().put("t", "delete").put("id", id).put("img", img))
-        publishNow("تم حذف المنتج")
+        publishPending("تم حذف المنتج")
     }
 
     fun savePrices(prices: Map<String, String>, currency: String) = launchTask {
@@ -312,7 +390,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
             notice = "ما في أسعار متغيرة"
             return@launchTask
         }
-        publishNow("تم حفظ الأسعار ونشرها على الموقع")
+        publishPending("تم حفظ الأسعار ونشرها على الموقع")
     }
 
     // ---------- Categories ----------
@@ -332,7 +410,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
             return@launchTask
         }
         enqueue(categoriesOp(m.cats + n))
-        publishNow("تمت إضافة القسم")
+        publishPending("تمت إضافة القسم")
     }
 
     fun renameCategory(old: String, new: String) = launchTask {
@@ -350,7 +428,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
         for (item in m.items.filter { it.cat == old }) {
             enqueue(update(item.id, JSONObject().put("cat", n)))
         }
-        publishNow("تم تعديل اسم القسم")
+        publishPending("تم تعديل اسم القسم")
     }
 
     fun moveCategory(name: String, delta: Int) = launchTask {
@@ -361,7 +439,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
         if (from < 0 || to !in list.indices) return@launchTask
         list[from] = list[to].also { list[to] = list[from] }
         enqueue(categoriesOp(list))
-        publishNow("تم تغيير ترتيب الأقسام")
+        publishPending("تم تغيير ترتيب الأقسام")
     }
 
     fun deleteCategory(name: String) = launchTask {
@@ -371,7 +449,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
             return@launchTask
         }
         enqueue(categoriesOp(m.cats - name))
-        publishNow("تم حذف القسم")
+        publishPending("تم حذف القسم")
     }
 
     fun moveProducts(ids: Set<String>, category: String) = launchTask {
@@ -388,7 +466,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
             notice = "المنتجات موجودة في هذا القسم"
             return@launchTask
         }
-        publishNow("تم نقل $moved منتج إلى $category")
+        publishPending("تم نقل $moved منتج إلى $category")
     }
 
     fun categoryOf(itemId: String): String = menu?.find(itemId)?.cat ?: "أخرى"
@@ -644,9 +722,11 @@ class AppState(app: Application) : AndroidViewModel(app) {
     // ---------- Settings and PIN ----------
 
     fun saveSettings(values: Map<String, String>) {
+        val link = listOf(Keys.OWNER, Keys.REPO, Keys.BRANCH)
+        val before = link.map { prefs.get(it) }
         values.forEach { (k, v) -> prefs.set(k, v.trim()) }
-        notice = "تم حفظ الإعدادات"
-        reload()
+        notice = "تم حفظ التكوين"
+        if (before != link.map { prefs.get(it) }) reload()
     }
 
     fun isPinSet(): Boolean = prefs.get(Keys.PIN).isNotEmpty()

@@ -4,6 +4,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 /** Numbers for the dashboard. Pure functions, so they are easy to test. */
 object Analytics {
@@ -41,16 +42,7 @@ object Analytics {
     /** Sales over time: hours for today, days for 7 and 30 days, months for all. */
     fun trend(sales: List<Sale>, period: Period, now: Long = System.currentTimeMillis()): List<Bar> {
         return when (period) {
-            Period.TODAY -> {
-                val totals = DoubleArray(24)
-                val counts = IntArray(24)
-                for (s in inPeriod(sales, period, now)) {
-                    val h = Calendar.getInstance().apply { timeInMillis = s.time }.get(Calendar.HOUR_OF_DAY)
-                    totals[h] += s.total
-                    counts[h]++
-                }
-                (0..23).map { Bar("%02d".format(it), totals[it], counts[it]) }
-            }
+            Period.TODAY -> hourlyBars(inPeriod(sales, period, now))
             Period.WEEK, Period.MONTH -> {
                 val dayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US)
                 val dayLabel = SimpleDateFormat("dd/MM", Locale.US)
@@ -87,6 +79,46 @@ object Analytics {
                 buckets.values.map { Bar(it.first, it.second.first, it.second.second) }.takeLast(24)
             }
         }
+    }
+
+    private fun hourlyBars(list: List<Sale>): List<Bar> {
+        val totals = DoubleArray(24)
+        val counts = IntArray(24)
+        for (s in list) {
+            val h = Calendar.getInstance().apply { timeInMillis = s.time }.get(Calendar.HOUR_OF_DAY)
+            totals[h] += s.total
+            counts[h]++
+        }
+        return (0..23).map { Bar("%02d".format(it), totals[it], counts[it]) }
+    }
+
+    /** Local midnight that starts the day containing [ms]. */
+    fun dayStart(ms: Long): Long = startOfDay(ms).timeInMillis
+
+    fun inDay(sales: List<Sale>, dayStart: Long): List<Sale> {
+        val end = startOfDay(dayStart).apply { add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis
+        return sales.filter { it.time >= dayStart && it.time < end }
+    }
+
+    /** Hours of one chosen day. */
+    fun dayTrend(sales: List<Sale>, dayStart: Long): List<Bar> = hourlyBars(inDay(sales, dayStart))
+
+    /** The date picker works in UTC midnight; this converts the local date to it. */
+    fun utcMidnight(localMs: Long): Long {
+        val local = Calendar.getInstance().apply { timeInMillis = localMs }
+        return Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH))
+        }.timeInMillis
+    }
+
+    /** Local midnight of the date the picker returned. */
+    fun dayFromPicker(utcMs: Long): Long {
+        val d = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = utcMs }
+        return Calendar.getInstance().apply {
+            clear()
+            set(d.get(Calendar.YEAR), d.get(Calendar.MONTH), d.get(Calendar.DAY_OF_MONTH))
+        }.timeInMillis
     }
 
     fun topItems(sales: List<Sale>, limit: Int = 8): List<Named> =

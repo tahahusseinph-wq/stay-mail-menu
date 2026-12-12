@@ -92,6 +92,8 @@ class LocalStore(private val context: Context) {
     private val salesFile get() = File(context.filesDir, "sales.json")
     private val opsFile get() = File(context.filesDir, "pending.json")
     private val menuCache get() = File(context.filesDir, "menu-cache.js")
+    private val indexCache get() = File(context.filesDir, "index-cache.html")
+    val imagesDir get() = File(context.filesDir, "images").apply { mkdirs() }
     val pendingDir get() = File(context.filesDir, "pending").apply { mkdirs() }
 
     fun sales(): List<Sale> {
@@ -152,6 +154,13 @@ class LocalStore(private val context: Context) {
 
     fun cachedMenu(): String? = if (menuCache.exists()) menuCache.readText() else null
 
+    fun cacheIndex(html: String) = indexCache.writeText(html)
+
+    fun cachedIndex(): String? = if (indexCache.exists()) indexCache.readText() else null
+
+    /** Product photo kept on the phone, one file per product. */
+    fun imageFile(img: String): File = File(imagesDir, File(img).name)
+
     fun pendingOps(): List<JSONObject> {
         if (!opsFile.exists()) return emptyList()
         val arr = JSONArray(opsFile.readText())
@@ -163,6 +172,18 @@ class LocalStore(private val context: Context) {
         pendingOps().forEach { arr.put(it) }
         arr.put(op)
         opsFile.writeText(arr.toString())
+    }
+
+    /** Removes the first [count] queued changes, the ones that were just published. */
+    fun dropPending(count: Int) {
+        val rest = pendingOps().drop(count)
+        if (rest.isEmpty()) {
+            opsFile.delete()
+        } else {
+            val arr = JSONArray()
+            rest.forEach { arr.put(it) }
+            opsFile.writeText(arr.toString())
+        }
     }
 
     fun clearPending() {
