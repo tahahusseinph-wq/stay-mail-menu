@@ -1,5 +1,14 @@
 package com.meel.pos.ui
 
+import android.graphics.Bitmap
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.viewinterop.AndroidView
+import com.meel.pos.R
+import com.meel.pos.print.ReceiptBlock
+import com.meel.pos.print.ReceiptTemplate
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -77,8 +86,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val tabLabels = listOf("الكاشير", "الداشبورد", "المنتجات", "الأسعار", "الإعدادات")
-private val lockedTabs = setOf(1, 2, 3, 4)
+private val tabLabels = listOf("الداشبورد", "الكاشير", "المنتجات", "الأسعار", "الإعدادات")
+private val lockedTabs = setOf(0, 2, 3, 4)
 private val errorColor = Color(0xFFB3261E)
 
 @Composable
@@ -110,8 +119,8 @@ fun AppRoot(vm: AppState = viewModel()) {
             }
             when {
                 tab in lockedTabs && vm.isPinSet() && !vm.unlocked -> PinGate(vm)
-                tab == 0 -> CashierScreen(vm)
-                tab == 1 -> DashboardScreen(vm)
+                tab == 0 -> DashboardScreen(vm)
+                tab == 1 -> CashierScreen(vm)
                 tab == 2 -> ProductsScreen(vm)
                 tab == 3 -> PricesScreen(vm)
                 else -> SettingsScreen(vm)
@@ -123,7 +132,11 @@ fun AppRoot(vm: AppState = viewModel()) {
 @Composable
 private fun BrandHeader(title: String) {
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp)) {
-        Text("ابقى ميل", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 32.sp, color = Gold)
+        Image(
+            painter = painterResource(R.drawable.logo_gold),
+            contentDescription = "ابقى ميل",
+            modifier = Modifier.height(64.dp).aspectRatio(200f / 379f),
+        )
         Text(title, fontFamily = Tajawal, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Mute)
     }
 }
@@ -903,14 +916,41 @@ fun PricesScreen(vm: AppState) {
 
 // ---------------------------------------------------------------- Settings
 
+private val textSizes = listOf("s" to "صغير", "n" to "عادي", "l" to "كبير", "t" to "عنوان")
+private val alignOptions = listOf("r" to "يمين", "c" to "وسط", "l" to "يسار")
+private val logoSizes = listOf("s" to "صغير", "n" to "وسط", "l" to "كبير")
+private val spaceSizes = listOf("s" to "قليلة", "n" to "متوسطة", "l" to "كبيرة")
+
 @Composable
 fun SettingsScreen(vm: AppState) {
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    when (page) {
+        1 -> ConfigPage(vm) { page = 0 }
+        2 -> InvoiceEditor(vm) { page = 0 }
+        3 -> SitePage(vm) { page = 0 }
+        else -> SettingsHome { page = it }
+    }
+}
+
+@Composable
+private fun SettingsHome(open: (Int) -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        NeuButton("التكوين", onClick = { open(1) }, modifier = Modifier.fillMaxWidth())
+        NeuButton("تصميم الفاتورة", onClick = { open(2) }, modifier = Modifier.fillMaxWidth())
+        NeuButton("الموقع", onClick = { open(3) }, primary = false, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun ConfigPage(vm: AppState, onBack: () -> Unit) {
     val p = vm.prefs
     var owner by rememberSaveable { mutableStateOf(p.get(Keys.OWNER)) }
     var repo by rememberSaveable { mutableStateOf(p.get(Keys.REPO)) }
     var branch by rememberSaveable { mutableStateOf(p.get(Keys.BRANCH)) }
     var token by rememberSaveable { mutableStateOf(p.get(Keys.TOKEN)) }
-    var site by rememberSaveable { mutableStateOf(p.get(Keys.SITE)) }
     var shop by rememberSaveable { mutableStateOf(p.get(Keys.SHOP)) }
     var printer by rememberSaveable { mutableStateOf(p.get(Keys.PRINTER)) }
     var paper by rememberSaveable { mutableStateOf(p.get(Keys.PAPER)) }
@@ -921,23 +961,29 @@ fun SettingsScreen(vm: AppState) {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        NeuButton("رجوع", onClick = onBack, primary = false)
+
         Text("GitHub", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Gold)
         NeuField(owner, { owner = it }, "المالك (owner)")
         NeuField(repo, { repo = it }, "اسم المستودع")
         NeuField(branch, { branch = it }, "الفرع الذي يُنشر منه الموقع")
         NeuField(token, { token = it }, "توكن GitHub (Contents: Read & Write)", visual = PasswordVisualTransformation())
-        NeuField(site, { site = it }, "رابط الموقع")
+        NeuButton("مزامنة الآن", onClick = { vm.syncNowClicked() }, enabled = !vm.busy, primary = false, modifier = Modifier.fillMaxWidth())
+        Text(
+            if (vm.pendingCount == 0) "كل التغييرات منشورة على الموقع" else "تغييرات تنتظر النشر: ${vm.pendingCount}",
+            fontFamily = Tajawal, fontWeight = FontWeight.Bold, color = if (vm.pendingCount == 0) Wood else errorColor,
+        )
 
-        Text("الفاتورة والموظفون", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Gold, modifier = Modifier.padding(top = 8.dp))
+        Text("المحل والموظفون", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Gold, modifier = Modifier.padding(top = 8.dp))
         NeuField(shop, { shop = it }, "اسم المحل على الفاتورة")
         NeuField(staffText, { staffText = it }, "أسماء الموظفين (بفاصلة)")
+
+        Text("الطابعة", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Gold, modifier = Modifier.padding(top = 8.dp))
         Text("عرض ورق الطابعة", fontFamily = Tajawal, fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             NeuChip("80 مم", selected = paper == "80", onClick = { paper = "80" })
             NeuChip("58 مم", selected = paper == "58", onClick = { paper = "58" })
         }
-
-        Text("الطابعة", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Gold, modifier = Modifier.padding(top = 8.dp))
         NeuField(printer, { printer = it }, "عنوان IP للطابعة")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             NeuButton("بحث على الشبكة", onClick = { vm.scanPrinters() }, enabled = !vm.busy)
@@ -948,16 +994,11 @@ fun SettingsScreen(vm: AppState) {
         }
         NeuButton("طباعة رمز QR للمنيو", onClick = { vm.printQr() }, enabled = !vm.busy && printer.isNotBlank(), primary = false, modifier = Modifier.fillMaxWidth())
 
-        Text("الأمان والمزامنة", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Gold, modifier = Modifier.padding(top = 8.dp))
+        Text("الأمان", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Gold, modifier = Modifier.padding(top = 8.dp))
         NeuField(pin, { pin = it.filter { c -> c.isDigit() }.take(8) }, "رمز الإدارة PIN (اتركه فاضي بدون قفل)", keyboard = KeyboardType.NumberPassword, visual = PasswordVisualTransformation())
-        Text(
-            if (vm.pendingCount == 0) "كل التغييرات منشورة" else "تغييرات تنتظر النشر: ${vm.pendingCount}",
-            fontFamily = Tajawal, fontWeight = FontWeight.Bold, color = if (vm.pendingCount == 0) Wood else errorColor,
-        )
-        NeuButton("مزامنة الآن", onClick = { vm.syncNowClicked() }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth())
 
         NeuButton(
-            "حفظ الإعدادات",
+            "حفظ",
             onClick = {
                 vm.saveSettings(
                     mapOf(
@@ -965,7 +1006,6 @@ fun SettingsScreen(vm: AppState) {
                         Keys.REPO to repo,
                         Keys.BRANCH to branch,
                         Keys.TOKEN to token,
-                        Keys.SITE to site,
                         Keys.SHOP to shop,
                         Keys.PAPER to paper,
                         Keys.PRINTER to printer,
@@ -978,5 +1018,186 @@ fun SettingsScreen(vm: AppState) {
         )
         NeuButton("تحديث المنيو من الموقع", onClick = { vm.reload() }, primary = false, modifier = Modifier.fillMaxWidth())
         Box(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun SitePage(vm: AppState, onBack: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        NeuButton("رجوع", onClick = onBack, primary = false)
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    settings.javaScriptEnabled = true
+                    webViewClient = WebViewClient()
+                    loadUrl(vm.prefs.get(Keys.SITE))
+                }
+            },
+        )
+    }
+}
+
+/** Shows a row of choices; the selected one is raised. */
+@Composable
+private fun ChoiceRow(options: List<Pair<String, String>>, selected: String, onPick: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        options.forEach { (code, label) ->
+            NeuChip(label, selected = selected == code, onClick = { onPick(code) })
+        }
+    }
+}
+
+@Composable
+private fun InvoiceEditor(vm: AppState, onBack: () -> Unit) {
+    var blocks by remember { mutableStateOf(vm.receiptBlocks()) }
+    var preview by remember { mutableStateOf<Bitmap?>(null) }
+
+    fun change(i: Int, b: ReceiptBlock) {
+        blocks = blocks.toMutableList().also { it[i] = b }
+    }
+
+    fun move(i: Int, delta: Int) {
+        val j = i + delta
+        if (j !in blocks.indices) return
+        val list = blocks.toMutableList()
+        list[i] = list[j].also { list[j] = list[i] }
+        blocks = list
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { NeuButton("رجوع", onClick = onBack, primary = false) }
+        item {
+            Text(
+                "صمّم الفاتورة من فوق لتحت. غيّر أي سطر، انقله، احذفه، أو أضف عناصر جديدة. بعدها اضغط معاينة، وبعدين حفظ.",
+                color = Mute, fontFamily = Tajawal,
+            )
+        }
+        item {
+            Text(
+                "المتغيرات: " + ReceiptTemplate.placeholders.joinToString("  "),
+                fontFamily = Tajawal, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+            )
+        }
+        item {
+            Text(
+                "أي سطر فيه متغير فاضي (مثلاً اسم الموظف إذا ما اخترت موظف) ينحذف تلقائياً من الفاتورة.",
+                color = Mute, fontFamily = Tajawal, fontSize = 12.sp,
+            )
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                NeuButton("معاينة", onClick = { preview = vm.previewReceipt(blocks) }, modifier = Modifier.weight(1f))
+                NeuButton(
+                    "طباعة تجريبية",
+                    onClick = { vm.printReceiptTest(blocks) },
+                    enabled = !vm.busy,
+                    primary = false,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        preview?.let { bmp ->
+            item {
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = "معاينة الفاتورة",
+                    contentScale = ContentScale.FillWidth,
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White),
+                )
+            }
+        }
+        itemsIndexed(blocks) { i, b ->
+            NeuCard {
+                BlockEditor(
+                    block = b,
+                    first = i == 0,
+                    last = i == blocks.lastIndex,
+                    onChange = { change(i, it) },
+                    onUp = { move(i, -1) },
+                    onDown = { move(i, 1) },
+                    onDelete = { blocks = blocks.filterIndexed { k, _ -> k != i } },
+                )
+            }
+        }
+        item { Text("أضف عنصر", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Gold) }
+        item {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ReceiptTemplate.types.forEach { (type, label) ->
+                    NeuChip(label, selected = false, onClick = { blocks = blocks + ReceiptTemplate.newBlock(type) })
+                }
+            }
+        }
+        item {
+            NeuButton("حفظ التصميم", onClick = { vm.saveReceipt(blocks) }, enabled = !vm.busy, modifier = Modifier.fillMaxWidth())
+        }
+        item {
+            NeuButton(
+                "استرجاع التصميم الافتراضي (احفظ بعدها)",
+                onClick = { blocks = ReceiptTemplate.default() },
+                primary = false,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        item { Box(Modifier.height(16.dp)) }
+    }
+}
+
+@Composable
+private fun BlockEditor(
+    block: ReceiptBlock,
+    first: Boolean,
+    last: Boolean,
+    onChange: (ReceiptBlock) -> Unit,
+    onUp: () -> Unit,
+    onDown: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                ReceiptTemplate.types[block.type] ?: block.type,
+                fontFamily = ElMessiri, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Gold,
+                modifier = Modifier.weight(1f),
+            )
+            if (!first) NeuChip("أعلى", selected = false, onClick = onUp)
+            if (!last) NeuChip("أسفل", selected = false, onClick = onDown)
+            NeuChip("حذف", selected = false, onClick = onDelete)
+        }
+        when (block.type) {
+            "text" -> {
+                NeuField(block.text, { onChange(block.copy(text = it)) }, "النص (يقبل المتغيرات)")
+                ChoiceRow(alignOptions, block.align) { onChange(block.copy(align = it)) }
+                ChoiceRow(textSizes, block.size) { onChange(block.copy(size = it)) }
+                NeuChip("عريض", selected = block.bold, onClick = { onChange(block.copy(bold = !block.bold)) })
+            }
+            "row" -> {
+                NeuField(block.right, { onChange(block.copy(right = it)) }, "الاسم (يمين)")
+                NeuField(block.left, { onChange(block.copy(left = it)) }, "القيمة (يسار)")
+                ChoiceRow(textSizes, block.size) { onChange(block.copy(size = it)) }
+                NeuChip("عريض", selected = block.bold, onClick = { onChange(block.copy(bold = !block.bold)) })
+            }
+            "logo" -> ChoiceRow(logoSizes, block.size) { onChange(block.copy(size = it)) }
+            "space" -> ChoiceRow(spaceSizes, block.size) { onChange(block.copy(size = it)) }
+            "items" -> Text("تنعرض كل الأصناف مع ملاحظاتها تلقائياً", color = Mute, fontFamily = Tajawal, fontSize = 13.sp)
+            "line" -> Text("خط فاصل منقّط", color = Mute, fontFamily = Tajawal, fontSize = 13.sp)
+        }
     }
 }

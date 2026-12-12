@@ -25,30 +25,35 @@ import kotlin.math.abs
  */
 object Receipt {
 
-    fun receipt(width: Int, logo: Bitmap?, shop: String, sale: Sale): Bitmap {
+    /** Default invoice (same layout the owner can edit in the app). */
+    fun receipt(width: Int, logo: Bitmap?, shop: String, sale: Sale): Bitmap =
+        invoice(width, logo, ReceiptTemplate.default(), sale, shop)
+
+    /** Invoice drawn block by block from the owner's template. */
+    fun invoice(width: Int, logo: Bitmap?, blocks: List<ReceiptBlock>, sale: Sale, shop: String): Bitmap {
         val p = Page(width)
-        if (logo != null) p.image(logo, width * 0.42f)
-        p.center(shop, p.title)
-        p.center("فاتورة رقم ${sale.id}", p.normalPaint)
-        p.center(stamp(sale.time), p.smallPaint)
-        if (sale.staff.isNotBlank()) p.center("الموظف: ${sale.staff}", p.smallPaint)
-        p.divider()
-
-        for (line in sale.lines) {
-            p.row("${line.qty} × ${line.name}", formatMoney(line.total, sale.currency), p.normalPaint)
-            if (line.note.isNotBlank()) p.right("• ${line.note}", p.smallPaint)
+        val values = ReceiptTemplate.values(sale, shop)
+        for (b in blocks) {
+            when (b.type) {
+                "logo" -> if (logo != null) {
+                    p.image(logo, width * when (b.size) { "s" -> 0.30f; "l" -> 0.55f; else -> 0.42f })
+                }
+                "text" -> ReceiptTemplate.fill(b.text, values)?.let {
+                    p.aligned(it, p.paint(b.size, b.bold), b.align)
+                }
+                "row" -> {
+                    val right = ReceiptTemplate.fill(b.right, values)
+                    val left = ReceiptTemplate.fill(b.left, values)
+                    if (right != null && left != null) p.row(right, left, p.paint(b.size, b.bold))
+                }
+                "line" -> p.divider()
+                "items" -> for (line in sale.lines) {
+                    p.row("${line.qty} × ${line.name}", formatMoney(line.total, sale.currency), p.normalPaint)
+                    if (line.note.isNotBlank()) p.right("• ${line.note}", p.smallPaint)
+                }
+                "space" -> p.space(p.paint(b.size, false).textSize * 0.8f)
+            }
         }
-        p.divider()
-
-        if (sale.discount > 0) p.row("الخصم", "- " + formatMoney(sale.discount, sale.currency), p.normalPaint)
-        p.row("المجموع", formatMoney(sale.total, sale.currency), p.title)
-        p.row("طريقة الدفع", Reports.methods[sale.method] ?: sale.method, p.normalPaint)
-        if (sale.method == "cash") {
-            p.row("المستلم", formatMoney(sale.received, sale.currency), p.normalPaint)
-            p.row("الباقي", formatMoney(sale.change, sale.currency), p.normalPaint)
-        }
-        p.divider()
-        p.center("شكراً لزيارتكم", p.smallPaint)
         return p.finish()
     }
 
@@ -185,6 +190,18 @@ private class Page(val width: Int) {
     val smallPaint = Paint(black).apply { textSize = small }
     val strong = Paint(black).apply { textSize = normal; typeface = Typeface.DEFAULT_BOLD }
     val title = Paint(black).apply { textSize = big; typeface = Typeface.DEFAULT_BOLD }
+    val large = Paint(black).apply { textSize = (normal + big) / 2f }
+
+    /** Paint for a template size (s, n, l, t), optionally bold. */
+    fun paint(size: String, bold: Boolean): Paint {
+        val base = when (size) {
+            "s" -> smallPaint
+            "t" -> title
+            "l" -> large
+            else -> normalPaint
+        }
+        return Paint(base).apply { if (bold) typeface = Typeface.DEFAULT_BOLD }
+    }
     private val dashed = Paint().apply {
         color = Color.BLACK
         strokeWidth = 2f
@@ -206,6 +223,20 @@ private class Page(val width: Int) {
         val p = Paint(paint).apply { textAlign = Paint.Align.RIGHT }
         advance(paint.textSize)
         canvas.drawText(text, width - pad, y, p)
+    }
+
+    fun left(text: String, paint: Paint) {
+        val p = Paint(paint).apply { textAlign = Paint.Align.LEFT }
+        advance(paint.textSize)
+        canvas.drawText(text, pad, y, p)
+    }
+
+    fun aligned(text: String, paint: Paint, align: String) {
+        when (align) {
+            "r" -> right(text, paint)
+            "l" -> left(text, paint)
+            else -> center(text, paint)
+        }
     }
 
     /** Name on the right, amount on the left, same line. */

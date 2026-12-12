@@ -30,6 +30,8 @@ import com.meel.pos.data.newItemId
 import com.meel.pos.image.Cutout
 import com.meel.pos.print.Printer
 import com.meel.pos.print.Receipt
+import com.meel.pos.print.ReceiptBlock
+import com.meel.pos.print.ReceiptTemplate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -512,7 +514,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
         val shop = prefs.get(Keys.SHOP)
         val bytes = withContext(Dispatchers.Default) {
             val out = ByteArrayOutputStream()
-            out.write(Receipt.toEscPos(Receipt.receipt(width, logo, shop, sale)))
+            out.write(Receipt.toEscPos(Receipt.invoice(width, logo, receiptBlocks(), sale, shop)))
             if (barista) out.write(Receipt.toEscPos(Receipt.barista(width, sale)))
             out.toByteArray()
         }
@@ -610,6 +612,33 @@ class AppState(app: Application) : AndroidViewModel(app) {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         ctx.startActivity(Intent.createChooser(send, "مشاركة").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    // ---------- Invoice design ----------
+
+    fun receiptBlocks(): List<ReceiptBlock> = ReceiptTemplate.parse(prefs.get(Keys.RECEIPT))
+
+    fun saveReceipt(blocks: List<ReceiptBlock>) {
+        prefs.set(Keys.RECEIPT, ReceiptTemplate.toJson(blocks))
+        notice = "تم حفظ تصميم الفاتورة"
+    }
+
+    /** Draws the invoice with the given layout and a sample sale. Nothing is printed. */
+    fun previewReceipt(blocks: List<ReceiptBlock>): Bitmap {
+        val sale = ReceiptTemplate.sample(menu?.currency.orEmpty(), staffList().firstOrNull().orEmpty())
+        return Receipt.invoice(paperWidth(), logo(), blocks, sale, prefs.get(Keys.SHOP))
+    }
+
+    fun printReceiptTest(blocks: List<ReceiptBlock>) = launchTask {
+        val ip = printerIp()
+        val sale = ReceiptTemplate.sample(menu?.currency.orEmpty(), staffList().firstOrNull().orEmpty())
+        val width = paperWidth()
+        val shop = prefs.get(Keys.SHOP)
+        val bytes = withContext(Dispatchers.Default) {
+            Receipt.toEscPos(Receipt.invoice(width, logo(), blocks, sale, shop))
+        }
+        Printer.send(ip, bytes)
+        notice = "طُبعت الفاتورة التجريبية"
     }
 
     // ---------- Settings and PIN ----------

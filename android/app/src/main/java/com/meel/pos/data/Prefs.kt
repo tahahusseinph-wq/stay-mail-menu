@@ -19,6 +19,7 @@ object Keys {
     const val STAFF_CURRENT = "staff_current"
     const val PIN = "pin"
     const val SHIFT_START = "shift_start"
+    const val RECEIPT = "receipt"
 }
 
 /** Settings. The GitHub token is stored encrypted on the device. */

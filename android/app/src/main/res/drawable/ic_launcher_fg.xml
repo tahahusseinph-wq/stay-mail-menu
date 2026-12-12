@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/logo_gold"
+    android:insetLeft="39dp"
+    android:insetRight="39dp"
+    android:insetTop="26dp"
+    android:insetBottom="26dp" />
