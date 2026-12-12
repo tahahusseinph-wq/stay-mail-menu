@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ابقى ميل — المشربية</title>
+<link rel="stylesheet" href="fonts.css">
+<style>
+:root{--iv:#f7f1e6;--iv2:#efe5d3;--gold:#b68a4a;--gold2:#d8b77c;--ink:#2b2118;--mute:#8a7865;--wood:#5a3a22}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:#e9dfcc;color:var(--ink);font-family:Tajawal,system-ui,sans-serif}
+body{overflow-x:hidden}
+.app{max-width:480px;margin:0 auto;min-height:100vh;background:var(--iv);position:relative;overflow:hidden}
+
+/* ===== GATE: sliding mashrabiya ===== */
+#gate{position:fixed;inset:0;z-index:50;overflow:hidden;background:radial-gradient(70% 60% at 50% 45%,#fffaf0,#f2e2c0 50%,#d9bf8c);animation:gOut .7s ease 3.2s forwards}
+#gate.skip{animation:gOut .35s ease forwards}
+@keyframes gOut{to{opacity:0;visibility:hidden}}
+.rays{position:absolute;inset:0;background:url(pat/sadu.svg) 0 0/76px 48px repeat;opacity:0;animation:raysIn 1.2s ease .3s forwards, weave 18s linear infinite}
+.rays::after{content:"";position:absolute;inset:0;background:radial-gradient(34% 24% at 50% 45%,#ffe2a666 0,#ffe2a600 100%)}
+.rays::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(#0000 0 48px,#c9a15f55 48px 50px)}
+@keyframes raysIn{to{opacity:1}}@keyframes weave{to{background-position:-152px 0}}
+.pnl{position:absolute;top:0;bottom:0;width:50.5%;background:var(--wood);z-index:2;box-shadow:0 0 40px #0006}
+.pnl::before{content:"";position:absolute;inset:14px;background:#fbe9c4;-webkit-mask:url(pat/lattice.svg) center/38px 38px;mask:url(pat/lattice.svg) center/38px 38px;opacity:0;animation:glow 1s ease .3s forwards}
+.pnl::after{content:"";position:absolute;inset:8px;border:2px solid #b68a4a}
+@keyframes glow{to{opacity:.9}}
+.pnl.r{right:0;animation:slR 1.4s cubic-bezier(.7,0,.2,1) 1.7s forwards}
+.pnl.l{left:0;animation:slL 1.4s cubic-bezier(.7,0,.2,1) 1.7s forwards}
+@keyframes slR{to{transform:translateX(102%)}}@keyframes slL{to{transform:translateX(-102%)}}
+.medal{position:absolute;left:50%;top:45%;z-index:4;width:200px;height:200px;margin:-100px 0 0 -100px;border-radius:50%;background:var(--iv);
+  border:3px solid var(--gold);box-shadow:0 0 0 8px var(--iv),0 0 0 10px var(--gold2),0 20px 40px #0005;display:grid;place-items:center;
+  animation:mSpin 1s cubic-bezier(.6,0,.3,1) 1s forwards, mOut .8s ease 2.4s forwards}
+.medal img{height:118px;margin-top:-18px}
+.medal .s{position:absolute;bottom:26px;font:700 15px "Aref Ruqaa";color:var(--gold)}
+.medal .s2{opacity:0}
+.medal .s1{animation:fo .2s 1.4s forwards}.medal .s2{animation:fi .3s 1.5s forwards}
+@keyframes mSpin{to{transform:rotate(360deg)}}
+@keyframes mOut{to{transform:rotate(360deg) scale(2.4);opacity:0}}
+@keyframes fo{to{opacity:0}}@keyframes fi{to{opacity:1}}
+
+/* ===== HERO ===== */
+.najdi{height:14px;background:var(--gold);-webkit-mask:url(pat/najdi.svg) 0 100%/28px 14px repeat-x;mask:url(pat/najdi.svg) 0 100%/28px 14px repeat-x;opacity:.8}
+.sadu{height:22px;background:url(pat/sadu.svg) 0 0/35px 22px repeat-x}
+.gband{margin-top:26px}
+.chap .tri{display:block;width:84px;height:10px;margin-top:6px;background:#8e2a1f;-webkit-mask:url(pat/najdi.svg) 0 100%/20px 10px repeat-x;mask:url(pat/najdi.svg) 0 100%/20px 10px repeat-x}
+footer .najdi{margin-bottom:30px}
+
+.top{display:flex;justify-content:center;padding:16px 0 0}
+.top img{height:30px}
+.hero{text-align:center;padding:8px 20px 0;position:relative}
+.cal{font:700 78px/1.15 "Aref Ruqaa";color:var(--gold);background:linear-gradient(90deg,#9a6e33,#e3c48a,#9a6e33);-webkit-background-clip:text;background-clip:text;color:transparent;background-size:200%;animation:sh 6s linear infinite}
+@keyframes sh{to{background-position:200% 0}}
+.hero .sub{font:600 11px Cinzel;letter-spacing:.5em;color:var(--mute);margin-top:-6px}
+.hero .line{font:500 15px Tajawal;color:var(--mute);margin-top:10px}
+.hero .dh{font:700 22px "Aref Ruqaa";color:var(--gold);margin-top:12px}
+.hero > *{opacity:0;transform:translateY(14px)}
+.opened .hero > *{animation:up .9s cubic-bezier(.2,.8,.2,1) forwards}
+.opened .hero > :nth-child(2){animation-delay:.1s}.opened .hero > :nth-child(3){animation-delay:.2s}.opened .hero > :nth-child(4){animation-delay:.3s}
+.lab .pimg{width:100%;height:100%;object-fit:contain;display:block}
+@keyframes up{to{opacity:1;transform:none}}
+.carousel{position:relative;height:350px;perspective:1000px;margin-top:10px}
+.floor{position:absolute;left:10%;right:10%;bottom:30px;height:70px;border-radius:50%;background:radial-gradient(closest-side,#d6c09a,transparent)}
+.ring{position:absolute;left:50%;top:30px;width:0;height:260px}
+.ring .it{position:absolute;left:0;top:0;width:200px;height:260px;margin-left:-100px;cursor:pointer;transition:transform 1s cubic-bezier(.2,.8,.2,1),opacity .8s,filter .8s}
+.ring .it img{position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:calc(98px * var(--k));height:auto;max-width:none;filter:drop-shadow(0 16px 12px #5a3a2240);-webkit-box-reflect:below 2px linear-gradient(transparent 70%,#0002)}
+.carousel{opacity:0}.opened .carousel{animation:fi 1.2s .4s forwards}
+.cnav{display:flex;justify-content:center;align-items:center;gap:18px;margin-top:-6px}
+.cnav button{width:42px;height:42px;border-radius:50%;border:1px solid var(--gold);background:none;color:var(--gold);font-size:18px;cursor:pointer}
+.cnav .nm{min-width:170px;text-align:center}
+.cnav .nm b{display:block;font:700 22px "Aref Ruqaa"}
+.cnav .nm small{font:500 10px Cinzel;letter-spacing:.2em;color:var(--mute)}
+.lat{height:40px;margin:26px 0 0;background:var(--gold);opacity:.35;-webkit-mask:url(pat/lattice.svg) center/40px 40px repeat-x;mask:url(pat/lattice.svg) center/40px 40px repeat-x}
+
+/* menu */
+.tabs{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100vw,480px);z-index:10;display:flex;gap:6px;overflow-x:auto;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:#f7f1e6f2;backdrop-filter:blur(8px);border-top:1px solid var(--gold2);box-shadow:0 -8px 24px #5a3a2214;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none;border:0;background:none;font:700 15px Tajawal;color:var(--mute);padding:6px 10px;cursor:pointer;position:relative}
+.tabs button.on{color:var(--ink)}
+.tabs button.on::after{content:"✦";position:absolute;top:-6px;left:50%;transform:translateX(-50%);color:var(--gold);font-size:10px}
+.chap{padding:34px 20px 10px;display:flex;align-items:flex-end;gap:14px}
+.chap .no{font:700 64px/0.8 "Aref Ruqaa";color:var(--gold2)}
+.chap h3{font:700 30px "Aref Ruqaa";line-height:1}
+.chap p{font-size:12px;color:var(--mute);margin-top:6px}
+.mag{display:grid;grid-template-columns:1fr 1fr;gap:16px 14px;padding:10px 16px}
+.mag .m:nth-child(even){transform:translateY(40px)}
+.mag{padding-bottom:50px}
+.m{cursor:pointer;opacity:0;transition:opacity .9s,translate .9s cubic-bezier(.2,.8,.2,1);translate:0 30px}
+.m.in{opacity:1;translate:0 0}
+.m .bx{position:relative;height:214px;border-radius:999px 999px 6px 6px;background:linear-gradient(#efe5d3,#e6d7bd);display:grid;place-items:end center;padding-bottom:8px}
+.m .bx::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--gold);opacity:.18;-webkit-mask:url(pat/lattice.svg) center/26px 26px;mask:url(pat/lattice.svg) center/26px 26px}
+.m img{position:relative;width:calc(min(72px,18vw) * var(--k));height:auto;max-width:none;transition:transform .6s cubic-bezier(.2,.8,.2,1);filter:drop-shadow(0 10px 8px #5a3a2233)}
+.m:hover img{transform:scale(1.06) translateY(-6px)}
+.m h4{font:700 19px "Aref Ruqaa";margin-top:8px}
+.m small{font:500 9.5px Cinzel;letter-spacing:.1em;color:var(--mute)}
+footer{text-align:center;padding:60px 0 110px;color:var(--mute);font-size:12px}
+footer img{height:110px;display:block;margin:0 auto 10px}
+
+/* ===== recipe modal ===== */
+.scrim{position:fixed;inset:0;background:#2b211866;backdrop-filter:blur(6px);opacity:0;pointer-events:none;transition:.4s;z-index:60}
+.show .scrim{opacity:1;pointer-events:auto}
+#sheet{position:fixed;left:50%;top:50%;width:min(92vw,440px);max-height:90vh;overflow:auto;z-index:61;background:var(--iv);border-radius:200px 200px 22px 22px;
+  border:1px solid var(--gold2);box-shadow:0 0 0 6px var(--iv),0 0 0 7px var(--gold2),0 30px 80px #0005;transform:translate(-50%,-46%) scale(.94);opacity:0;pointer-events:none;transition:.5s cubic-bezier(.2,.8,.2,1);scrollbar-width:none}
+.show #sheet{transform:translate(-50%,-50%);opacity:1;pointer-events:auto}
+.rc-top{position:relative;padding:34px 20px 0;text-align:center}
+.x{position:absolute;top:20px;left:50%;margin-left:-16px;width:32px;height:32px;border-radius:50%;border:1px solid var(--gold);background:var(--iv);color:var(--gold);cursor:pointer;z-index:3}
+.lab{position:relative;width:min(300px,78vw);margin:18px auto 0;aspect-ratio:300/380}
+.lab canvas{width:100%;height:100%;display:block}
+.cap{min-height:52px;margin:6px auto 0;max-width:330px;text-align:center}
+.cap small{display:block;font:600 11px Tajawal,system-ui,sans-serif;color:var(--gold);letter-spacing:.04em}
+.cap span{display:block;font:500 15px/1.6 Tajawal,system-ui,sans-serif;color:var(--ink)}
+.ctl{display:flex;justify-content:center;gap:8px;margin-top:8px}
+.ctl button{height:36px;min-width:36px;padding:0 12px;border-radius:18px;border:1px solid var(--gold2);background:var(--iv);color:var(--gold);font:600 13px Tajawal,system-ui,sans-serif;cursor:pointer}
+.ctl button.main{background:var(--gold);color:#fff;border-color:var(--gold);min-width:92px}
+.ctl button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.rc-top h2{font:700 34px "Aref Ruqaa";margin-top:24px}
+.rc-top .en{font:500 11px Cinzel;letter-spacing:.2em;color:var(--mute)}
+.rc-b{padding:14px 24px 30px}
+.rc-b .ab{text-align:center;line-height:1.9;color:#5b4a3a;font-size:14.5px}
+.orn{display:flex;align-items:center;gap:10px;font:700 20px "Aref Ruqaa";color:var(--gold);margin:22px 0 10px}
+.orn::before,.orn::after{content:"";flex:1;height:1px;background:var(--gold2)}
+.ings{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.ings span{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border-radius:99px;border:1px dashed var(--gold2);font-size:13.5px;color:#9a8a78;transition:.45s}
+.ings span i{width:10px;height:10px;border-radius:50%;background:var(--c);opacity:.35;transition:.45s}
+.ings span.used{border-style:solid;border-color:var(--gold);color:var(--ink);background:#fff9ee;animation:pop .5s cubic-bezier(.3,1.6,.5,1)}
+.ings span.used i{opacity:1;box-shadow:0 0 0 3px #fff,0 0 0 4px var(--c)}
+@keyframes pop{40%{transform:scale(1.12)}}
+.ps{list-style:none;counter-reset:s}
+.ps li{cursor:pointer;display:flex;gap:12px;padding:11px 12px;border-radius:14px;line-height:1.7;font-size:15px;color:#8b7b6b;transition:.4s}
+.ps li b{flex:none;width:30px;height:30px;border-radius:50%;border:1px solid var(--gold2);display:grid;place-items:center;font:700 14px "El Messiri";color:var(--gold)}
+.ps li.on{background:#efe3cb;color:var(--ink)}
+.ps li.on b{background:var(--gold);color:#fff;border-color:var(--gold)}
+.ps li.done{color:var(--ink)}
+.ps li.done b{background:#e6d6b6}
+</style>
+</head>
+<body>
+<div id="gate">
+  <div class="rays"></div>
+  <div class="pnl l"></div><div class="pnl r"></div>
+  <div class="medal"><img src="mark-gold.webp" alt=""><span class="s s1">المحل مغلق</span><span class="s s2">أهلاً وسهلاً</span></div>
+</div>
+
+<div class="app">
+  <div class="top"><img src="mark-gold.webp" alt=""></div>
+  <section class="hero">
+    <div class="cal">ابقى ميل</div>
+    <div class="sub">MEEL COFFEE</div>
+    <div class="line">ضيافة عربية بنكهة اليوم</div>
+    <div class="dh">✦ اذكروا الله ✦</div>
+  </section>
+  <div class="carousel"><div class="floor"></div><div class="ring" id="ring"></div></div>
+  <div class="cnav"><button id="nx">→</button><div class="nm" id="nm"></div><button id="pv">←</button></div>
+  <div class="gband"><div class="najdi"></div><div class="sadu"></div></div>
+  <main id="menu"></main>
+  <nav class="tabs" id="tabs"></nav>
+  <footer><div class="sadu" style="margin:-60px 0 0"></div><div class="najdi" style="transform:scaleY(-1)"></div><img src="logo-gold.webp" alt="">ابقى ميل · Coffee Shop</footer>
+</div>
+<div class="scrim" id="scrim"></div><div id="sheet"></div>
+
+<script src="data-pub.js"></script>
+<script src="common.js"></script>
+<script src="brew.js"></script>
+<script>
+const {D,$,$$,esc,byCat,find,reveal,endIntro}=M;
+endIntro($('#gate'),3900);
+const ids=['mwhytw-abqa-myl-meel-signature-mojito','ays-bstashyw-latyh-iced-pistachio-latte','qhwh-arbyh-arabic-coffee','awarh-alqlb-awarat-al-qalb','ays-strwbyry-matsha-iced-strawberry-matcha','shay-krk-karak-tea','mwhytw-blw-haway-blue-hawaii-mojito','kabtshynw-kramyl-caramel-cappuccino'];
+const K=id=>{const p=find(id);return (p.w/p.bw).toFixed(3)};
+const N=ids.length,R=Math.round(Math.min(230,innerWidth*.36));let cur=0;
+$('#ring').innerHTML=ids.map((id,i)=>`<div class="it" data-id="${id}"><img style="--k:${K(id)}" src="${find(id).img}" alt=""></div>`).join('');
+function go(k){cur=k;const W=Math.min(innerWidth,480),its=$$('#ring .it');its.forEach((el,i)=>{let o=((i-k)%N+N)%N;if(o>N/2)o-=N;const ao=Math.abs(o);const im=el.querySelector('img');const half=(im.offsetWidth||110)*.72/2;const X=Math.min(W*.36,W/2-half-10);const x=Math.max(-1.6,Math.min(1.6,o))*X;const sc=o?.72:1;el.style.transform=`translateX(${-x}px) scale(${sc})`;el.style.transformOrigin='50% 100%';el.style.zIndex=10-ao;el.style.opacity=ao>1?0:(ao?.9:1);el.style.pointerEvents=ao>1?'none':'auto';el.style.filter=ao?'saturate(.85)':'none'});const p=find(ids[((k%N)+N)%N]);$('#nm').innerHTML=`<b>${esc(p.ar)}</b><small>${esc(p.en)}</small>`}
+go(0);$('#nx').onclick=e=>{e.stopPropagation();go(cur+1)};$('#pv').onclick=e=>{e.stopPropagation();go(cur-1)};
+let auto=setInterval(()=>go(cur+1),3200);
+$('#tabs').innerHTML=D.cats.map((c,i)=>`<button class="${i?'':'on'}" data-c="${i}">${c}</button>`).join('');
+const ar=n=>String(n).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);
+$('#menu').innerHTML=D.cats.map((c,i)=>`<div class="chap" id="c${i}"><div class="no">${ar('0'+(i+1))}</div><div><h3>${c}</h3><p>${byCat(c).length} مشروب</p><i class="tri"></i></div></div><div class="mag">${byCat(c).map(p=>`
+ <div class="m" data-id="${p.id}"><div class="bx"><img loading="lazy" style="--k:${K(p.id)}" src="${p.img}" alt=""></div><h4>${esc(p.ar)}</h4><small>${esc(p.en)}</small></div>`).join('')}</div>`).join('');
+$$('#tabs button').forEach(b=>b.onclick=()=>{$$('#tabs button').forEach(x=>x.classList.toggle('on',x===b));$('#c'+b.dataset.c).scrollIntoView({behavior:'smooth'})});
+reveal('.m');
+// highlight the category that is currently on screen while scrolling
+addEventListener('scroll',()=>{let k=0;$$('#menu .chap').forEach((c,i)=>{if(c.getBoundingClientRect().top<200)k=i});$$('#tabs button').forEach((b,i)=>b.classList.toggle('on',i===k))},{passive:true});
+const ICOL={'صودا':'#cfe8f2','فوارة':'#cfe8f2','تلج':'#dff2fb','نعنع':'#cfe8a2','سكر':'#efe3c8','حليب':'#f1ebe0','إسبريسو':'#3a2213','بن':'#5a3218','كريمة':'#fbf6ea','قشطة':'#fbf6ea','مي':'#cfe3ea','عسل':'#e3a52a','هيل':'#9db36a','قرفة':'#9b5a2c'};
+function ingColor(p,x){for(const st of p.anim)for(const a of st){if(a.c&&a.ing&&x.includes(a.ing))return a.c}for(const k in ICOL)if(x.includes(k))return ICOL[k];return '#c9a15f'}
+let ctl=null;
+function open(id){const p=find(id);ctl&&ctl.destroy();ctl=null;
+ const brewable=!!(p.anim&&p.anim.length); // desserts have no brewing animation: show the photo only
+ $('#sheet').innerHTML=`<div class="rc-top"><button class="x" onclick="closeS()" aria-label="إغلاق">×</button>
+ <div class="lab">${brewable?`<canvas id="cv" aria-label="عرض تحضير ${esc(p.ar)}"></canvas>`:`<img class="pimg" src="${p.img}" alt="${esc(p.ar)}">`}</div>
+ ${brewable?`<div class="cap" id="cap"><small>عم نحضّرلك</small><span>${esc(p.ar)}</span></div>
+ <div class="ctl"><button class="main" id="bPlay">❚❚ إيقاف</button><button id="bRe" aria-label="من الأول">⟲ من الأول</button></div>`:''}
+ <h2>${esc(p.ar)}</h2><div class="en">${esc(p.en)}</div></div>
+ <div class="rc-b">${p.about?`<p class="ab">${esc(p.about)}</p>`:''}${p.ing.length?`<div class="orn">المكونات</div><div class="ings">${p.ing.map(x=>`<span style="--c:${ingColor(p,x)}"><i></i>${esc(x)}</span>`).join('')}</div>`:''}</div>`;
+ document.body.classList.add('show');$('#sheet').scrollTop=0;
+ if(!brewable)return;
+ const chips=$$('#sheet .ings span');
+ const mark=key=>{if(!key)return;const keys=[key,...key.split(/\s+/)];for(const kk of keys){const c=chips.find(c=>!c.classList.contains('used')&&c.textContent.includes(kk));if(c){c.classList.add('used');return}}};
+ const btn=$('#bPlay');const sync=()=>btn.textContent=ctl.playing?'❚❚ إيقاف':'▶ تشغيل';
+ const cap=(a,b)=>{$('#cap small').textContent=a;$('#cap span').textContent=b};
+ ctl=Brew.mount($('#cv'),p,{onIng:mark,onLabel:l=>cap('عم نحضّرلك '+p.ar,'＋ '+l),onDone:()=>{cap('جاهز ✦','بالعافية!');btn.textContent='⟲ شوفها مرة تانية'}});
+ const clear=()=>chips.forEach(c=>c.classList.remove('used'));
+ btn.onclick=()=>{if(btn.textContent.includes('مرة')){clear();ctl.restart();sync();return}ctl.toggle();sync()};
+ $('#bRe').onclick=()=>{clear();ctl.restart();sync()};
+ ctl.restart();}
+window.closeS=()=>{document.body.classList.remove('show');ctl&&ctl.destroy();ctl=null};
+$('#scrim').onclick=closeS;
+document.addEventListener('click',e=>{const t=e.target.closest('[data-id]');if(t&&!t.closest('#sheet'))open(t.dataset.id)});
+
+if(location.hash.startsWith('#p='))setTimeout(()=>open(location.hash.slice(3)),50);
+</script>
+</body>
+</html>
