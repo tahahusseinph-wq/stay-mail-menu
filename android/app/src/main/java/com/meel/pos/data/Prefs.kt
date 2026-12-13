@@ -23,6 +23,8 @@ object Keys {
     const val EXTRAS = "extras"
 }
 
+private const val MIGRATED_PAPER_80 = "migrated_paper_80"
+
 /** Settings. The GitHub token is stored encrypted on the device. */
 class Prefs(context: Context) {
     private val sp: SharedPreferences
@@ -51,6 +53,11 @@ class Prefs(context: Context) {
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
         )
+        // One-time fix: the printer is an 80 mm XP-Q80A. Installs that still hold the
+        // old "58" choice print a 384-dot image on the left of an 80 mm roll.
+        if (!sp.getBoolean(MIGRATED_PAPER_80, false)) {
+            sp.edit().putString(Keys.PAPER, "80").putBoolean(MIGRATED_PAPER_80, true).apply()
+        }
     }
 
     fun get(key: String): String = sp.getString(key, defaults[key].orEmpty()).orEmpty()
