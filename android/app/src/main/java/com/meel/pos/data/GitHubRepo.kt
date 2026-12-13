@@ -41,7 +41,7 @@ class GitHubRepo(
             .url(api + path)
             .header("Accept", "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28")
-            .apply { if (token.isNotBlank()) header("Authorization", "Bearer $token") }
+            .apply { if (token.isNotBlank()) header("Authorization", "token $token") }
             .method(method, reqBody)
             .build()
         http.newCall(req).execute().use { res ->
@@ -56,7 +56,7 @@ class GitHubRepo(
         val req = Request.Builder()
             .url("https://raw.githubusercontent.com/$owner/$repo/$branch/$path?t=${System.currentTimeMillis()}")
             .header("Cache-Control", "no-cache")
-            .apply { if (token.isNotBlank()) header("Authorization", "Bearer $token") }
+            .apply { if (token.isNotBlank()) header("Authorization", "token $token") }
             .build()
         http.newCall(req).execute().use { res ->
             val text = res.body?.string().orEmpty()
@@ -69,7 +69,7 @@ class GitHubRepo(
     fun fetchBytes(path: String): ByteArray {
         val req = Request.Builder()
             .url("https://raw.githubusercontent.com/$owner/$repo/$branch/$path")
-            .apply { if (token.isNotBlank()) header("Authorization", "Bearer $token") }
+            .apply { if (token.isNotBlank()) header("Authorization", "token $token") }
             .build()
         http.newCall(req).execute().use { res ->
             if (!res.isSuccessful) throw IOException("تعذّر تحميل الصورة (${res.code})")

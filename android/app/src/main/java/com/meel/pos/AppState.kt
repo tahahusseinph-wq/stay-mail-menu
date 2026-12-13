@@ -177,8 +177,16 @@ class AppState(app: Application) : AndroidViewModel(app) {
             refreshDisplay()
             if (pendingCount > 0) publishPending()
         } catch (e: Exception) {
-            // No connection: the phone keeps working from its saved copy
+            // With a saved copy the phone keeps working; without one, say why nothing loaded
+            if (menu == null) notice = "ما قدرنا نحمّل المنيو: ${explain(e)}"
         }
+    }
+
+    /** A short reason the user can act on. */
+    private fun explain(e: Exception): String = when (e) {
+        is java.net.UnknownHostException, is java.net.SocketTimeoutException, is java.net.ConnectException ->
+            "ما في اتصال بالإنترنت"
+        else -> e.message ?: e.javaClass.simpleName
     }
 
     /** Manual refresh, from the configuration page. */
@@ -188,7 +196,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
             fetchMissingImages()
             refreshDisplay()
         } catch (e: Exception) {
-            if (remoteJs == null) throw IllegalStateException("ما في اتصال ولا نسخة محفوظة من المنيو")
+            if (remoteJs == null) throw IllegalStateException("ما قدرنا نحمّل المنيو: ${explain(e)}")
             refreshDisplay()
             notice = "بدون اتصال: نعرض آخر نسخة محفوظة"
         }
@@ -727,7 +735,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
         val before = link.map { prefs.get(it) }
         values.forEach { (k, v) -> prefs.set(k, v.trim()) }
         notice = "تم حفظ التكوين"
-        if (before != link.map { prefs.get(it) }) reload()
+        if (before != link.map { prefs.get(it) } || remoteJs == null) reload()
     }
 
     fun isPinSet(): Boolean = prefs.get(Keys.PIN).isNotEmpty()
