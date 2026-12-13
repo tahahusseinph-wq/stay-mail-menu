@@ -199,10 +199,12 @@ object Receipt {
     /**
      * ESC/POS job: initialize, raster image (dithered to black and white), feed, partial cut.
      */
-    fun toEscPos(image: Bitmap): ByteArray {
+    /** [head] is the printer head width in dots (576 for 80 mm). Narrower images are centred on it. */
+    fun toEscPos(image: Bitmap, head: Int = 576): ByteArray {
         val w = image.width
         val h = image.height
         val bytesPerRow = (w + 7) / 8
+        val margin = ((head - w) / 2).coerceAtLeast(0)
 
         val px = IntArray(w * h)
         image.getPixels(px, 0, w, 0, 0, w, h)
@@ -234,6 +236,7 @@ object Receipt {
 
         val out = ByteArrayOutputStream()
         out.write(byteArrayOf(0x1B, 0x40))                    // ESC @  initialize
+        out.write(byteArrayOf(0x1D, 0x4C, (margin and 0xFF).toByte(), ((margin shr 8) and 0xFF).toByte())) // GS L  left margin
         out.write(byteArrayOf(0x1D, 0x76, 0x30, 0x00))        // GS v 0  raster image
         out.write(bytesPerRow and 0xFF)
         out.write((bytesPerRow shr 8) and 0xFF)

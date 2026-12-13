@@ -23,7 +23,7 @@ object Keys {
     const val EXTRAS = "extras"
 }
 
-private const val MIGRATED_PAPER_80 = "migrated_paper_80"
+private const val MIGRATED_PAPER_58 = "migrated_paper_58"
 
 /** Settings. The GitHub token is stored encrypted on the device. */
 class Prefs(context: Context) {
@@ -53,10 +53,9 @@ class Prefs(context: Context) {
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
         )
-        // One-time fix: the printer is an 80 mm XP-Q80A. Installs that still hold the
-        // old "58" choice print a 384-dot image on the left of an 80 mm roll.
-        if (!sp.getBoolean(MIGRATED_PAPER_80, false)) {
-            sp.edit().putString(Keys.PAPER, "80").putBoolean(MIGRATED_PAPER_80, true).apply()
+        // One-time setting: the roll in use is 58 mm. Printing is centred on the 80 mm head.
+        if (!sp.getBoolean(MIGRATED_PAPER_58, false)) {
+            sp.edit().putString(Keys.PAPER, "58").putBoolean(MIGRATED_PAPER_58, true).apply()
         }
     }
 
