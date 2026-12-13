@@ -81,8 +81,6 @@ object ReceiptTemplate {
         ReceiptBlock("row", right = "الخصم", left = "{discount}"),
         ReceiptBlock("row", right = "المجموع", left = "{total}", size = "t"),
         ReceiptBlock("row", right = "طريقة الدفع", left = "{method}"),
-        ReceiptBlock("row", right = "المستلم", left = "{received}"),
-        ReceiptBlock("row", right = "الباقي", left = "{change}"),
         ReceiptBlock("line"),
         ReceiptBlock("text", text = "شكراً لزيارتكم", size = "s"),
         ReceiptBlock("qr", right = "{site}", text = "امسح الكود لعرض المنيو", size = "n"),
