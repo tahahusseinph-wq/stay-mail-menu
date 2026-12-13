@@ -265,6 +265,7 @@ private fun timeText(ms: Long): String =
 fun CashierScreen(vm: AppState) {
     val menu = vm.menu
     var selectedCat by rememberSaveable { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
     var showCart by remember { mutableStateOf(false) }
     var noteItemId by remember { mutableStateOf<String?>(null) }
     var extrasItemId by remember { mutableStateOf<String?>(null) }
@@ -285,7 +286,10 @@ fun CashierScreen(vm: AppState) {
         return
     }
 
-    val visible = if (selectedCat == null) menu.items else menu.items.filter { it.cat == selectedCat }
+    val byCat = if (selectedCat == null) menu.items else menu.items.filter { it.cat == selectedCat }
+    val visible = if (query.isBlank()) byCat else byCat.filter {
+        it.ar.contains(query.trim(), true) || it.en.contains(query.trim(), true)
+    }
     val count = vm.cart.values.sum()
     val staffNames = vm.staffList()
 
@@ -300,6 +304,12 @@ fun CashierScreen(vm: AppState) {
                 }
             }
         }
+        NeuField(
+            value = query,
+            onValueChange = { query = it },
+            label = "بحث عن مشروب",
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+        )
         LazyRow(
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
