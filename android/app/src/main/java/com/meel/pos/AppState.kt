@@ -599,8 +599,8 @@ class AppState(app: Application) : AndroidViewModel(app) {
     private fun printerIp(): String =
         prefs.get(Keys.PRINTER).ifBlank { throw IllegalStateException("حدّد عنوان الطابعة من الإعدادات") }
 
-    /** The roll fills the full 576-dot head on both settings, so the invoice uses the whole width. */
-    private fun paperWidth(): Int = 576
+    /** 58 mm roll = 464 dots at 203 dpi; 80 mm roll = 576 dots (full head). */
+    private fun paperWidth(): Int = if (prefs.get(Keys.PAPER) == "58") 464 else 576
 
     private fun logo(): Bitmap? =
         BitmapFactory.decodeResource(ctx.resources, R.drawable.logo_gold)

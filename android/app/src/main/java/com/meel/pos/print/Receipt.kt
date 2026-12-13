@@ -255,11 +255,14 @@ private class Page(val width: Int) {
     private val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     private val canvas = Canvas(bmp).apply { drawColor(Color.WHITE) }
     private var y = 0f
-    private val pad = width * 0.06f
+    private val pad = width * (if (width <= 464) 0.02f else 0.06f)
 
-    private val normal = width * 0.05f
-    private val big = width * 0.085f
-    private val small = width * 0.04f
+    // On the 58 mm roll the text is enlarged and the side padding is small, so the text fills the paper.
+    private val narrow = width <= 464
+    private val k = if (narrow) 1.25f else 1f
+    private val normal = width * 0.05f * k
+    private val big = width * 0.085f * k
+    private val small = width * 0.04f * k
 
     private val black = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
     val normalPaint = Paint(black).apply { textSize = normal }
