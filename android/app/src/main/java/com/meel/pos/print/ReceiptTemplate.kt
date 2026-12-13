@@ -65,7 +65,7 @@ object ReceiptTemplate {
     /** Placeholders that the text and row blocks can use. */
     val placeholders: List<String> = listOf(
         "{shop}", "{invoice}", "{datetime}", "{date}", "{time}", "{staff}",
-        "{method}", "{subtotal}", "{discount}", "{total}", "{received}", "{change}", "{site}",
+        "{method}", "{subtotal}", "{discount}", "{total}", "{site}",
     )
 
     /** The layout the app used before the owner could edit it. */
@@ -126,8 +126,8 @@ object ReceiptTemplate {
             "{subtotal}" to Receipt.formatMoney(sale.subtotal, cur),
             "{discount}" to if (sale.discount > 0) "- " + Receipt.formatMoney(sale.discount, cur) else "",
             "{total}" to Receipt.formatMoney(sale.total, cur),
-            "{received}" to if (cash) Receipt.formatMoney(sale.received, cur) else "",
-            "{change}" to if (cash) Receipt.formatMoney(sale.change, cur) else "",
+            "{received}" to "",
+            "{change}" to "",
         )
     }
 

@@ -80,7 +80,6 @@ class AppState(app: Application) : AndroidViewModel(app) {
     var discountText by mutableStateOf("")
     var discountPercent by mutableStateOf(false)
     var method by mutableStateOf("cash")
-    var receivedText by mutableStateOf("")
     var withBarista by mutableStateOf(false)
 
     /** Last menu from GitHub, without the queued changes applied. */
@@ -547,7 +546,6 @@ class AppState(app: Application) : AndroidViewModel(app) {
         notes.clear()
         lineExtras.clear()
         discountText = ""
-        receivedText = ""
     }
 
     fun chooseStaff(name: String) {
@@ -570,20 +568,6 @@ class AppState(app: Application) : AndroidViewModel(app) {
             return
         }
         val total = cartTotal()
-        val received = receivedText.trim().replace(',', '.').toDoubleOrNull() ?: 0.0
-        val change: Double
-        val recorded: Double
-        if (method == "cash") {
-            if (received < total) {
-                notice = "المبلغ المستلم أقل من المجموع"
-                return
-            }
-            change = received - total
-            recorded = received
-        } else {
-            change = 0.0
-            recorded = total
-        }
 
         val sale = Sale(
             id = prefs.nextInvoiceNumber(),
@@ -595,8 +579,8 @@ class AppState(app: Application) : AndroidViewModel(app) {
             } + cartExtraLines(),
             discount = discountAmount(),
             method = method,
-            received = recorded,
-            change = change,
+            received = total,
+            change = 0.0,
         )
         store.addSale(sale)
         sales = store.sales()

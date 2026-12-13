@@ -444,17 +444,6 @@ fun CashierScreen(vm: AppState) {
                     Text(money(total, menu.currency), fontFamily = ElMessiri, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                 }
 
-                if (vm.method == "cash") {
-                    NeuField(vm.receivedText, { vm.receivedText = it }, "المبلغ المستلم", keyboard = KeyboardType.Decimal)
-                    val received = vm.receivedText.trim().replace(',', '.').toDoubleOrNull()
-                    if (received != null && received >= total && total > 0) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("الباقي", fontFamily = ElMessiri, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Wood)
-                            Text(money(received - total, menu.currency), fontFamily = ElMessiri, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Wood)
-                        }
-                    }
-                }
-
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Switch(
                         checked = vm.withBarista,
