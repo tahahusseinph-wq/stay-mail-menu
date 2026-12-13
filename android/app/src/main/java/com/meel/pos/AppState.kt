@@ -237,8 +237,12 @@ class AppState(app: Application) : AndroidViewModel(app) {
         if (!r.isConfigured) throw IllegalStateException("أكمل بيانات الربط من صفحة التكوين")
         val all = store.pendingOps()
         if (all.isEmpty()) return
-        val js = remoteJs ?: throw IllegalStateException("المنيو ما انحمّل بعد")
-        val menuFile = MenuFile.parse(js)
+        // Read the live menu and page right before writing, so changes made on the site
+        // (or by another device) are kept and not overwritten by a stale copy.
+        val (liveJs, liveIndex) = withContext(Dispatchers.IO) {
+            r.fetchText("data-pub.js") to r.fetchText("index.html")
+        }
+        val menuFile = MenuFile.parse(liveJs)
 
         // A product added and then deleted before publishing cancels out
         val added = all.filter { it.getString("t") == "add" }.associateBy { it.getJSONObject("item").getString("id") }
@@ -264,9 +268,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
                     "delete" -> op.optString("img").takeIf { it.isNotEmpty() }?.let { deletes += it }
                 }
             }
-            val html = withContext(Dispatchers.IO) {
-                bumpDataVersion(store.cachedIndex() ?: r.fetchText("index.html"))
-            }
+            val html = bumpDataVersion(liveIndex)
             files["data-pub.js"] = menuFile.toJs().toByteArray(Charsets.UTF_8)
             files["index.html"] = html.toByteArray(Charsets.UTF_8)
             withContext(Dispatchers.IO) { r.commit("Menu update: ${ops.size} change(s)", files, deletes) }
