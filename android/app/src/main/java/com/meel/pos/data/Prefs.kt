@@ -20,6 +20,7 @@ object Keys {
     const val PIN = "pin"
     const val SHIFT_START = "shift_start"
     const val RECEIPT = "receipt"
+    const val EXTRAS = "extras"
 }
 
 /** Settings. The GitHub token is stored encrypted on the device. */

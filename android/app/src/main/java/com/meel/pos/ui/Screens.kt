@@ -86,6 +86,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.meel.pos.AppState
+import com.meel.pos.data.Extra
 import com.meel.pos.data.Keys
 import com.meel.pos.data.MenuItem
 import com.meel.pos.data.Reports
@@ -266,6 +267,9 @@ fun CashierScreen(vm: AppState) {
     var selectedCat by rememberSaveable { mutableStateOf<String?>(null) }
     var showCart by remember { mutableStateOf(false) }
     var noteItemId by remember { mutableStateOf<String?>(null) }
+    var extrasItemId by remember { mutableStateOf<String?>(null) }
+    var freeExtraName by remember { mutableStateOf("") }
+    var freeExtraPrice by remember { mutableStateOf("") }
     var noteText by remember { mutableStateOf("") }
 
     if (menu == null) {
@@ -394,9 +398,21 @@ fun CashierScreen(vm: AppState) {
                             Text("$qty", modifier = Modifier.padding(horizontal = 12.dp), fontWeight = FontWeight.Bold)
                             NeuButton("+", onClick = { vm.changeQty(item.id, 1) }, primary = false, modifier = Modifier.width(52.dp))
                         }
+                        vm.lineExtras[item.id].orEmpty().forEach { e ->
+                            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("+ ${e.name}", fontFamily = Tajawal, color = Wood)
+                                Text(money(e.price, menu.currency), fontFamily = Tajawal, color = Mute)
+                            }
+                        }
+                        NeuButton(
+                            "إضافات",
+                            onClick = { extrasItemId = item.id },
+                            primary = false,
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        )
                         val note = vm.notes[item.id].orEmpty()
                         NeuButton(
-                            if (note.isBlank()) "＋ ملاحظة" else "ملاحظة: $note",
+                            if (note.isBlank()) "ملاحظة" else "ملاحظة: $note",
                             onClick = {
                                 noteItemId = item.id
                                 noteText = note
@@ -466,6 +482,49 @@ fun CashierScreen(vm: AppState) {
                 Box(Modifier.height(16.dp))
             }
         }
+    }
+
+    extrasItemId?.let { id ->
+        val itemName = menu.find(id)?.ar.orEmpty()
+        val chosen = vm.lineExtras[id].orEmpty()
+        AlertDialog(
+            onDismissRequest = { extrasItemId = null },
+            containerColor = Iv,
+            title = { Text("إضافات لـ $itemName", fontFamily = ArefRuqaa, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Gold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (vm.extras.isEmpty()) {
+                        Text("ما في إضافات محفوظة. تقدر تضيفها من الإعدادات، أو تكتب إضافة تحت.", color = Mute, fontFamily = Tajawal)
+                    } else {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            vm.extras.forEach { e ->
+                                val on = chosen.any { it.name == e.name }
+                                NeuChip(
+                                    "${e.name}  ${money(e.price, menu.currency)}",
+                                    selected = on,
+                                    onClick = { vm.setLineExtra(id, e, on = !on) },
+                                )
+                            }
+                        }
+                    }
+                    Text("إضافة مرة وحدة", fontFamily = ElMessiri, fontWeight = FontWeight.Bold)
+                    NeuField(freeExtraName, { freeExtraName = it }, "اسم الإضافة")
+                    NeuField(freeExtraPrice, { freeExtraPrice = it }, "السعر", keyboard = KeyboardType.Decimal)
+                    NeuButton(
+                        "أضف للصنف",
+                        onClick = {
+                            val price = freeExtraPrice.trim().replace(',', '.').toDoubleOrNull() ?: 0.0
+                            vm.setLineExtra(id, Extra(freeExtraName.trim(), price), on = true)
+                            freeExtraName = ""
+                            freeExtraPrice = ""
+                        },
+                        enabled = freeExtraName.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = { NeuButton("تم", onClick = { extrasItemId = null }) },
+        )
     }
 
     noteItemId?.let { id ->
@@ -964,6 +1023,7 @@ fun SettingsScreen(vm: AppState) {
         1 -> ConfigPage(vm) { page = 0 }
         2 -> InvoiceEditor(vm) { page = 0 }
         3 -> SitePage(vm) { page = 0 }
+        4 -> ExtrasPage(vm) { page = 0 }
         else -> SettingsHome { page = it }
     }
 }
@@ -976,6 +1036,7 @@ private fun SettingsHome(open: (Int) -> Unit) {
     ) {
         NeuButton("التكوين", onClick = { open(1) }, modifier = Modifier.fillMaxWidth())
         NeuButton("تصميم الفاتورة", onClick = { open(2) }, modifier = Modifier.fillMaxWidth())
+        NeuButton("الإضافات", onClick = { open(4) }, modifier = Modifier.fillMaxWidth())
         NeuButton("الموقع", onClick = { open(3) }, primary = false, modifier = Modifier.fillMaxWidth())
     }
 }
@@ -1074,6 +1135,54 @@ private fun SitePage(vm: AppState, onBack: () -> Unit) {
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun ExtrasPage(vm: AppState, onBack: () -> Unit) {
+    var name by rememberSaveable { mutableStateOf("") }
+    var price by rememberSaveable { mutableStateOf("") }
+    val list = vm.extras
+    val currency = vm.menu?.currency.orEmpty()
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { NeuButton("رجوع", onClick = onBack, primary = false) }
+        item {
+            Text(
+                "الإضافات اللي تنحط على الأصناف بالكاشير، مثل الحليب والنسكافيه. كل إضافة تطلع بالفاتورة باسمها وسعرها.",
+                color = Mute, fontFamily = Tajawal,
+            )
+        }
+        item {
+            NeuCard {
+                NeuField(name, { name = it }, "اسم الإضافة")
+                NeuField(price, { price = it }, "السعر", keyboard = KeyboardType.Decimal)
+                NeuButton(
+                    "إضافة",
+                    onClick = {
+                        val p = price.trim().replace(',', '.').toDoubleOrNull() ?: 0.0
+                        vm.saveExtras(list + Extra(name.trim(), p))
+                        name = ""
+                        price = ""
+                    },
+                    enabled = name.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        items(list) { e ->
+            NeuCard {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(e.name, fontFamily = ElMessiri, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text(money(e.price, currency), color = Gold, fontFamily = Tajawal, fontWeight = FontWeight.Bold)
+                    NeuChip("حذف", selected = false, onClick = { vm.saveExtras(list.filterNot { it == e }) })
+                }
+            }
+        }
+        item { Box(Modifier.height(16.dp)) }
     }
 }
 

@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.meel.pos.data.Extra
 import com.meel.pos.data.GitHubRepo
 import com.meel.pos.data.Keys
 import com.meel.pos.data.LocalStore
@@ -69,6 +70,13 @@ class AppState(app: Application) : AndroidViewModel(app) {
     // Cart and checkout state
     val cart = mutableStateMapOf<String, Int>()
     val notes = mutableStateMapOf<String, String>()
+
+    /** Add-ons saved in Settings (milk, extra shot...). */
+    var extras by mutableStateOf<List<Extra>>(Extra.parse(prefs.get(Keys.EXTRAS)))
+        private set
+
+    /** Add-ons chosen for each cart line. Each one is charged per unit of that line. */
+    val lineExtras = mutableStateMapOf<String, List<Extra>>()
     var discountText by mutableStateOf("")
     var discountPercent by mutableStateOf(false)
     var method by mutableStateOf("cash")
@@ -490,11 +498,28 @@ class AppState(app: Application) : AndroidViewModel(app) {
         cart[id] = (cart[id] ?: 0) + 1
     }
 
+    fun saveExtras(list: List<Extra>) {
+        extras = list
+        prefs.set(Keys.EXTRAS, Extra.toJson(list))
+    }
+
+    fun setLineExtra(itemId: String, extra: Extra, on: Boolean) {
+        val rest = lineExtras[itemId].orEmpty().filterNot { it.name == extra.name }
+        val next = if (on) rest + extra else rest
+        if (next.isEmpty()) lineExtras.remove(itemId) else lineExtras[itemId] = next
+    }
+
+    /** Add-ons on the cart lines, as invoice lines: "+ milk" at its price, once per unit. */
+    fun cartExtraLines(): List<SaleLine> = cart.flatMap { (id, qty) ->
+        lineExtras[id].orEmpty().map { e -> SaleLine("extra:${e.name}", "+ ${e.name}", qty, e.price, "") }
+    }
+
     fun changeQty(id: String, delta: Int) {
         val n = (cart[id] ?: 0) + delta
         if (n <= 0) {
             cart.remove(id)
             notes.remove(id)
+            lineExtras.remove(id)
         } else {
             cart[id] = n
         }
@@ -505,7 +530,8 @@ class AppState(app: Application) : AndroidViewModel(app) {
         return cart.mapNotNull { (id, qty) -> items.find { it.id == id }?.let { it to qty } }
     }
 
-    fun cartSubtotal(): Double = cartLines().sumOf { (it.first.price ?: 0.0) * it.second }
+    fun cartSubtotal(): Double =
+        cartLines().sumOf { (it.first.price ?: 0.0) * it.second } + cartExtraLines().sumOf { it.total }
 
     fun discountAmount(): Double {
         val v = discountText.trim().replace(',', '.').toDoubleOrNull() ?: return 0.0
@@ -519,6 +545,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
     fun clearCart() {
         cart.clear()
         notes.clear()
+        lineExtras.clear()
         discountText = ""
         receivedText = ""
     }
@@ -565,7 +592,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
             currency = menu?.currency.orEmpty(),
             lines = lines.map { (item, qty) ->
                 SaleLine(item.id, item.ar, qty, item.price ?: 0.0, notes[item.id].orEmpty().trim())
-            },
+            } + cartExtraLines(),
             discount = discountAmount(),
             method = method,
             received = recorded,
