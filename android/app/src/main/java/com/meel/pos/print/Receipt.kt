@@ -257,11 +257,9 @@ private class Page(val width: Int) {
     private var y = 0f
     private val pad = width * 0.06f
 
-    // On 58 mm paper the text is enlarged so it fills the roll.
-    private val k = if (width <= 384) 1.3f else 1f
-    private val normal = width * 0.05f * k
-    private val big = width * 0.085f * k
-    private val small = width * 0.04f * k
+    private val normal = width * 0.05f
+    private val big = width * 0.085f
+    private val small = width * 0.04f
 
     private val black = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
     val normalPaint = Paint(black).apply { textSize = normal }
