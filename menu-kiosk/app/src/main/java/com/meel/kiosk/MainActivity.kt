@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import java.net.HttpURLConnection
+import java.net.URL
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -46,6 +48,9 @@ class MainActivity : Activity() {
     private val retryMs = 15_000L
     private val refreshMs = 5 * 60_000L
     private val idleBeforeRefreshMs = 30_000L
+    private val checkMs = 30_000L
+    private val idleBeforeCheckReloadMs = 10_000L
+    private var knownStamp: String? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("kiosk", Context.MODE_PRIVATE) }
@@ -57,6 +62,27 @@ class MainActivity : Activity() {
     private var lastTouchAt = 0L
 
     private val retry = Runnable { loadMenu() }
+
+    /** Every 30 seconds: read the live page and reload the menu only when its data version changed. */
+    private val checker = object : Runnable {
+        override fun run() {
+            Thread {
+                val stamp = fetchLiveStamp()
+                runOnUiThread {
+                    if (stamp != null) {
+                        val idle = SystemClock.elapsedRealtime() - lastTouchAt > idleBeforeCheckReloadMs
+                        if (knownStamp == null) {
+                            knownStamp = stamp
+                        } else if (stamp != knownStamp && idle) {
+                            knownStamp = stamp
+                            loadMenu()
+                        }
+                    }
+                }
+            }.start()
+            handler.postDelayed(this, checkMs)
+        }
+    }
 
     private val periodicRefresh = object : Runnable {
         override fun run() {
@@ -143,6 +169,7 @@ class MainActivity : Activity() {
 
         loadMenu()
         handler.postDelayed(periodicRefresh, refreshMs)
+        handler.postDelayed(checker, checkMs)
 
         // Pins the app so Home and Recents do not leave it. Android asks once to confirm.
         try {
@@ -171,6 +198,22 @@ class MainActivity : Activity() {
     /** Loads the menu with a time stamp so the browser does not serve an old index page. */
     private fun loadMenu() {
         web.loadUrl("$menuUrl?t=${System.currentTimeMillis()}")
+    }
+
+    /** Reads the live page and returns its data-pub.js version stamp, or null if it cannot be read. */
+    private fun fetchLiveStamp(): String? {
+        return try {
+            val conn = URL("$menuUrl?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection
+            conn.connectTimeout = 10_000
+            conn.readTimeout = 10_000
+            conn.setRequestProperty("Cache-Control", "no-cache")
+            conn.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                val html = reader.readText()
+                Regex("""data-pub\.js\?v=([0-9A-Za-z]+)""").find(html)?.groupValues?.get(1)
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun showOffline() {
