@@ -148,7 +148,7 @@ class MainActivity : Activity() {
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "OBSCORN"
             setOnClickListener { showObscornQr() }
-            layoutParams = FrameLayout.LayoutParams(dp(56), dp(56), Gravity.BOTTOM or Gravity.END).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(56), dp(56), Gravity.TOP or Gravity.END).apply {
                 setMargins(dp(12), dp(12), dp(12), dp(12))
             }
         }
